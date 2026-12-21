@@ -114,12 +114,12 @@ def agent_roster() -> list[AgentRole]:
         AgentRole(
             name="library_rag", label_es="Biblioteca (RAG)", label_en="Library (RAG)",
             kind="expert", surfaces=("cerebro", "tesis"),
-            function="Doctrina de la biblioteca: principios aprobados y lecciones de decisiones aplicados a la empresa, citados como doctrina, nunca como dato actual.",
-            contract_in="principios/lecciones recuperados para el tenant y la empresa",
+            function="Principios aprobados y lecciones de decisiones; en Cerebro, además, fragmentos citables de documentos de la biblioteca. No son datos oficiales.",
+            contract_in="principios/lecciones recuperados y, solo en Cerebro, fragmentos documentales del mismo tenant",
             contract_out="afirmaciones con cita que distinguen principio general de hecho de la empresa",
             implementation="app.services.expert_team.experts:run_expert",
             prompt_name="expert_library",
-            tools=("investment_principles_and_lessons",),
+            tools=("investment_principles_and_lessons", "library_document_excerpts"),
         ),
         AgentRole(
             name="red_team", label_es="Red team", label_en="Red team",

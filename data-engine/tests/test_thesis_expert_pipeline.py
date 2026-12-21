@@ -178,3 +178,32 @@ def test_history_failure_is_diagnostic_not_invented_consensus(monkeypatch):
     monkeypatch.setattr(analyst_history_service, "get", AsyncMock(side_effect=TimeoutError))
     out = asyncio.run(thesis._run_thesis_experts(None, "CHTR"))
     assert out == {"stages": [], "consensus": None, "consensus_error": "TimeoutError"}
+
+
+@pytest.mark.parametrize(
+    ("recopilador_status", "analista_status", "expected"),
+    [
+        ("stored", "full_data", "ok"),
+        ("no_data", "no_assumptions", "ok"),
+        ("paused", "paused", "paused"),
+        ("stored", "paused", "partial"),
+        ("rejected", "full_data", "partial"),
+        ("error", "rejected", "error"),
+        ("error", "paused", "error"),
+    ],
+)
+def test_informe_de_tesis_refleja_el_estado_real_de_sus_inputs(
+    recopilador_status, analista_status, expected,
+):
+    pipeline = {
+        "stages": [
+            {"name": "recopilador", "status": recopilador_status, "stored": int(recopilador_status == "stored")},
+            {"name": "mezcla_analistas", "status": analista_status},
+            {"name": "esceptico", "status": "stored"},
+        ],
+    }
+    inputs = thesis._expert_inputs_from_pipeline(pipeline)
+    assert inputs["status"] == expected
+    assert inputs["recopilador"]["status"] == recopilador_status
+    assert inputs["analista"]["status"] == analista_status
+    assert f"Estado: `{expected}`." in thesis.ThesisService()._expert_inputs_markdown(inputs)

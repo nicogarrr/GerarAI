@@ -114,7 +114,9 @@ def test_flag_on_lists_and_runs_with_fake_llm(flag_on, monkeypatch):
     assert body["status"] == "completed" and body["ticker"] == "XTEAM"
     assert body["steps"] == ["plan_experts", "run_expert_team"]
     result = body["result"]
-    assert result["plan"] == ["fundamental", "valuation", "risk", "news"]
+    assert result["plan"] == [
+        "fundamental", "valuation", "risk", "news", "portfolio", "library_rag", "red_team",
+    ]
     assert {r["expert"] for r in result["reports"]} == set(result["plan"])
     assert "expert_team.valuation" in fake.tasks
     assert _runs() == before + 1

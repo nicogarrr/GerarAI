@@ -202,3 +202,56 @@ def test_team_burns_budget_returns_baseline_not_doomed_synthesis(
     assert synthesis_calls == []
     assert response.answer != "síntesis de siempre"
     assert response.llm_trace["fallback_reason"] == "expert_team_budget_exhausted"
+
+
+def test_single_requested_red_team_runs_with_real_chat_entry(db, synthesis_calls, flag_on, monkeypatch):
+    from app.services.expert_team import service as team_service
+    from app.services.expert_team.models import ToolOutput, ToolSpec
+
+    real_tools = team_service.build_tools
+
+    def tools_with_risk(*args, **kwargs):
+        tools = real_tools(*args, **kwargs)
+        tools["risk_events"] = ToolSpec("risk_events", lambda ctx: ToolOutput(
+            source={"table": "risk_events", "date": "2026-12-19"},
+            data={"risk": "Evidencia material de prueba"},
+        ))
+        return tools
+
+    monkeypatch.setattr(team_service, "build_tools", tools_with_risk)
+    provider = _FakeProvider()
+    response = _ask(db, "Haz de red team contra la tesis de CHAT", provider)
+    assert response.model == "expert_team"
+    assert response.llm_trace["expert_team"]["plan"] == ["red_team"]
+    assert provider.tasks == ["expert_team.red_team"]
+    assert synthesis_calls == []
+
+
+@pytest.mark.parametrize(("question", "expected"), [
+    ("¿Cuánto pesa CHAT en mi cartera?", ["portfolio"]),
+    ("¿Qué dice la biblioteca sobre CHAT?", ["library_rag"]),
+    ("Haz de red team contra la tesis de CHAT", ["red_team"]),
+])
+def test_one_specialized_expert_is_eligible(flag_on, question, expected):
+    assert team_chat.plan_for(question, "CHAT") == expected
+    assert team_chat.wants_team(question, "CHAT")
+
+
+def test_team_disabled_has_distinct_trace(db, synthesis_calls):
+    response = _ask(db, COMPLEX, _FakeProvider())
+    assert response.llm_trace["expert_team_routing"] == {"status": "disabled"}
+
+
+def test_team_no_evidence_is_distinct_from_provider_failure(db, synthesis_calls, flag_on):
+    response = _ask(db, COMPLEX, _FakeProvider(cite=False))
+    assert response.llm_trace["expert_team_routing"] == {"status": "no_cited_evidence"}
+
+
+def test_team_exception_has_safe_trace(db, synthesis_calls, flag_on, monkeypatch):
+    async def broken(*args, **kwargs):
+        raise RuntimeError("never expose this raw provider message")
+
+    monkeypatch.setattr(team_chat, "run_team", broken)
+    response = _ask(db, COMPLEX, _FakeProvider())
+    assert response.llm_trace["expert_team_routing"] == {"status": "error"}
+    assert "never expose" not in response.model_dump_json()

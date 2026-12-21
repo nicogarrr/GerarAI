@@ -91,7 +91,7 @@ def default_experts() -> list[ExpertSpec]:
             name="library_rag",
             typical_s=8.0,
             prompt_name="expert_library",
-            tools=("investment_principles_and_lessons",),
+            tools=("investment_principles_and_lessons", "library_document_excerpts"),
             keywords=("biblioteca", "doctrina", "principio", "howard marks", "numantia",
                       "munger", "buffett", "library", "principle"),
         ),

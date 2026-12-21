@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+from app.core.config import get_settings
 from app.llm import LLMRequest, Message, ResponseFormat, parse_json_response
 from app.llm.chat_provider import create_chat_llm_provider
 from app.services.budget import BudgetController
@@ -17,6 +18,36 @@ _OUTPUT_SCHEMA = {
         "required": ["body", "citation_ids"],
     }}}, "required": ["sentences"],
 }
+
+
+# Una sola selección de extractos: estas lentes reusan los disparadores del
+# roster. No ejecutan herramientas del equipo ni convierten hipótesis en hechos.
+_LENSES = {
+    "fundamental": ("Fundamentales", "prioriza hechos reportados sobre el negocio y sus cuentas"),
+    "valuation": ("Valoración", "prioriza supuestos y cifras documentadas, sin calcular valores nuevos"),
+    "risk": ("Riesgos", "prioriza contingencias y riesgos en los documentos, sin inferir su desenlace"),
+    "news": ("Hechos recientes", "prioriza cambios fechados en documentos primarios, no titulares"),
+    "red_team": ("Contraste", "prioriza evidencia que cuestione una hipótesis, sin formular objeciones sin fuente"),
+}
+
+
+def _expert_lenses(question: str) -> tuple[tuple[str, str], ...]:
+    from app.services.expert_team.coordinator import fold, is_broad_question, keyword_hit
+    from app.services.expert_team.roster import default_experts
+
+    normalized = fold(question)
+    explicit, broad = [], []
+    for expert in default_experts():
+        perspective = _LENSES.get(expert.name)
+        if perspective is None:
+            continue
+        if any(keyword_hit(normalized, keyword) for keyword in expert.keywords):
+            explicit.append(perspective)
+        elif expert.broad:
+            broad.append(perspective)
+    if explicit:
+        return tuple(explicit[:3])
+    return tuple(broad[:3]) if is_broad_question(question) else ()
 
 
 def _validated_sentences(payload, citations: list[dict]) -> list[dict]:
@@ -79,6 +110,16 @@ async def synthesize(db, payload, baseline: dict, *, provider=None) -> dict:
         "Sin fuente primaria fechada no des conclusiones; devuelve sentences vacío. "
         "No atribuyas al regulador un titular de prensa. Si falta soporte, devuelve sentences vacío."
     )
+    if get_settings().expert_team_enabled:
+        lenses = _expert_lenses(payload.question)
+        if lenses:
+            labels = ", ".join(label for label, _ in lenses)
+            guidance = "; ".join(f"{label}: {instruction}" for label, instruction in lenses)
+            system += (
+                f" Lentes de revisión: {labels}. {guidance}. "
+                "Estas lentes solo ordenan extractos ya admitidos: no son conclusiones ni evidencia. "
+                "Conserva la exigencia de copia literal de un solo excerpt por frase."
+            )
     request = LLMRequest(
         messages=[Message("system", system), Message("user", json.dumps(_prompt_payload(payload, citations), ensure_ascii=False))],
         task="main_financial_analysis", temperature=0.1, max_tokens=650,

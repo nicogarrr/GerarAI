@@ -49,6 +49,7 @@ roles huérfanos.
   analistas) no tiene llamante en la generación de tesis: solo tests. El
   escéptico sí está cableado; recopilador/analistas se usan por otras vías
   del pipeline, pero esa costura concreta está huérfana.
-- El Cerebro general (sin ticker o con un solo experto) sigue por la
-  síntesis de siempre, no por el grupo: es deliberado (coste/latencia),
-  pero significa que el grupo no es el camino único de respuesta.
+- El Cerebro general sin ticker y las consultas factuales siguen por la
+  síntesis de siempre. Ante una consulta de empresa dirigida a Cartera,
+  Biblioteca o Red Team, basta un especialista. Si no responde, la
+  síntesis general conserva la causa del respaldo en su traza.

@@ -244,6 +244,10 @@
   "expertTeam": {
     "title": "Respuesta del equipo de expertos",
     "note": "Cada [n] es un dato que leyó un experto en esta consulta; lo tienes en «Fuentes».",
+    "fallbackDisabled": "Equipo desactivado. Respuesta del Cerebro general.",
+    "fallbackTimeout": "El equipo no llegó a tiempo. Respuesta del Cerebro general.",
+    "fallbackEvidence": "El equipo no obtuvo evidencia suficiente con citas. Respuesta del Cerebro general.",
+    "fallbackUnavailable": "Equipo no disponible. Respuesta del Cerebro general.",
     "timedOut": "No respondió a tiempo: {experts}. La respuesta usa lo que sí contestaron los demás.",
     "stance": {
       "positive": "a favor",

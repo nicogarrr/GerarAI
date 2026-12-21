@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expertTeamFromResponse, expertTeamSummaryFromResponse, expertTeamTimeoutsFromResponse } from '@/lib/chat/expert-team';
+import { expertTeamFallbackFromResponse, expertTeamFromResponse, expertTeamSummaryFromResponse, expertTeamTimeoutsFromResponse } from '@/lib/chat/expert-team';
 
 describe('expertTeamFromResponse', () => {
     it('solo con model expert_team devuelve los expertos del plan, en orden y sin repetidos', () => {
@@ -79,5 +79,15 @@ describe('resumen compacto por experto', () => {
                 { expert: 'risk', stance: 'negative', cited: 0, dropped: 1, confidence: 'low' },
             ] } },
         })).toBeNull();
+    });
+});
+
+describe('expertTeamFallbackFromResponse', () => {
+    it('keeps only explicit known fallbacks on general replies', () => {
+        expect(expertTeamFallbackFromResponse({model: 'synthesis', llm_trace: {expert_team_routing: {status: 'disabled'}}})).toBe('disabled');
+        expect(expertTeamFallbackFromResponse({model: 'synthesis', llm_trace: {expert_team_routing: {status: 'no_cited_evidence'}}})).toBe('no_cited_evidence');
+        expect(expertTeamFallbackFromResponse({model: 'expert_team', llm_trace: {expert_team_routing: {status: 'timeout'}}})).toBeNull();
+        expect(expertTeamFallbackFromResponse({model: 'synthesis', llm_trace: {expert_team_routing: {status: '<unknown>'}}})).toBeNull();
+        expect(expertTeamFallbackFromResponse({model: 'synthesis'})).toBeNull();
     });
 });

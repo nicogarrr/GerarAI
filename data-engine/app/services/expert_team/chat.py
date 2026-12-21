@@ -25,6 +25,9 @@ from app.services.expert_team.service import run_team
 logger = logging.getLogger(__name__)
 
 MIN_EXPERTS = 2
+# Los análisis dirigidos tienen sentido con un solo especialista. Las
+# consultas factuales de siempre no deben ganar una llamada LLM por esto.
+_SINGLE_SPECIALISTS = frozenset({"portfolio", "library_rag", "red_team"})
 #: Tope propio del equipo en el chat; nunca más que lo que le queda a la petición.
 CHAT_TEAM_TIMEOUT_S = 45.0
 #: Margen para el juez y para pintar la respuesta dentro del tope del chat.
@@ -86,23 +89,31 @@ def _no_tool(_ctx: RunContext) -> list[Any]:  # pragma: no cover - plan() no lee
     raise AssertionError("plan() no ejecuta herramientas")
 
 
+def team_routing_status(question: str, ticker: str | None) -> str | None:
+    """None = no corresponde al equipo; los demás estados son aptos para la traza."""
+    if not ticker:
+        return None
+    plan = plan_for(question, ticker)
+    if len(plan) < MIN_EXPERTS and not (len(plan) == 1 and plan[0] in _SINGLE_SPECIALISTS):
+        return None
+    return "eligible" if _enabled() else "disabled"
+
+
 def wants_team(question: str, ticker: str | None) -> bool:
-    if not ticker or not _enabled():
-        return False
-    return len(plan_for(question, ticker)) >= MIN_EXPERTS
+    return team_routing_status(question, ticker) == "eligible"
 
 
 _TABLES = {
     "es": {
         "financial_facts": "Estados financieros", "valuation_engine": "Motor de valoración",
         "thesis_versions": "Tesis guardada", "risk_events": "Aviso de riesgo", "positions": "Tu cartera",
-        "news_events": "Noticia", "code:tax_irpf_filing.savings_bands": "Tramos del IRPF del ahorro",
+        "news_events": "Noticia", "knowledge_chunks": "Biblioteca", "code:tax_irpf_filing.savings_bands": "Tramos del IRPF del ahorro",
         "code:tax_irpf_filing.calculate_savings_tax": "IRPF estimado si vendes hoy",
     },
     "en": {
         "financial_facts": "Financial statements", "valuation_engine": "Valuation engine",
         "thesis_versions": "Saved thesis", "risk_events": "Risk alert", "positions": "Your portfolio",
-        "news_events": "News", "code:tax_irpf_filing.savings_bands": "IRPF (Spanish income tax) savings bands",
+        "news_events": "News", "knowledge_chunks": "Library", "code:tax_irpf_filing.savings_bands": "IRPF (Spanish income tax) savings bands",
         "code:tax_irpf_filing.calculate_savings_tax": "Estimated IRPF if you sell today",
     },
 }
@@ -236,11 +247,14 @@ def judge_budget_s(timeout: float) -> float:
 
 
 async def answer_with_team(
-    db: Session, question: str, ticker: str, provider: Any, *, deadline_s: float | None = None
+    db: Session, question: str, ticker: str, provider: Any, *, deadline_s: float | None = None,
+    routing: dict[str, str] | None = None,
 ) -> ChatResponse | None:
     """Respuesta del equipo o None (el chat sigue por la síntesis de siempre)."""
     timeout = CHAT_TEAM_TIMEOUT_S if deadline_s is None else max(0.0, min(CHAT_TEAM_TIMEOUT_S, deadline_s))
     if timeout <= 0:
+        if routing is not None:
+            routing["status"] = "no_budget"
         return None
     try:
         result = await asyncio.wait_for(
@@ -250,7 +264,21 @@ async def answer_with_team(
             ),
             timeout=timeout,
         )
-        return render(result, current_language())
+        response = render(result, current_language())
+        if response is None and routing is not None:
+            statuses = {report.status for report in result.reports}
+            routing["status"] = (
+                "timeout" if "timeout" in statuses
+                else "error" if "error" in statuses
+                else "no_cited_evidence"
+            )
+        return response
+    except TimeoutError:
+        if routing is not None:
+            routing["status"] = "timeout"
+        return None
     except Exception as exc:  # noqa: BLE001 — el equipo nunca rompe el chat
+        if routing is not None:
+            routing["status"] = "error"
         logger.warning("expert_team.chat_fallback", extra={"error": type(exc).__name__})
         return None

@@ -29,7 +29,7 @@ import { BrainAnswerMarkdown, MarkdownLoadingRegisterContext } from './BrainAnsw
 // Re-exportado para las pruebas de DOM del pintado markdown.
 export { BrainAnswerMarkdown } from './BrainAnswerMarkdown';
 import { sanitizePortfolioChatCitations, type PortfolioChatCitation } from '@/lib/chat/citations';
-import type { ExpertName, ExpertSummary } from '@/lib/chat/expert-team';
+import type { ExpertName, ExpertSummary, ExpertTeamFallback } from '@/lib/chat/expert-team';
 import { BrainExpertTeam } from './BrainExpertTeam';
 import { BrainSources } from './BrainSources';
 import { BrainSourceSearch } from './BrainSourceSearch';
@@ -86,6 +86,7 @@ export interface BrainMessage {
     experts?: ExpertName[] | null;
     expertsTimedOut?: ExpertName[] | null;
     expertSummary?: ExpertSummary[] | null;
+    expertFallback?: ExpertTeamFallback | null;
     guide?: AssistantResponse;
     library?: LibraryAnswer;
     /** Acciones propuestas de esta respuesta (chat general): etiqueta y
@@ -633,6 +634,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                     viewUsed: view && typeof result.context?.view_used === 'boolean' ? result.context.view_used : undefined,
                     viewLabel: view && typeof result.context?.view_used === 'boolean' && viewSnapshot ? viewSnapshot : undefined,
                     experts: result.experts, expertsTimedOut: result.expertsTimedOut, expertSummary: result.expertSummary,
+                    expertFallback: result.expertFallback,
                     proposedActions: resolveProposedActions(result.proposedActions ?? [], result.proposedActionTargets),
                     confidence: result.confidence ?? null, risks: result.risks ?? [], toolTrace: result.toolTrace ?? [],
                 };
@@ -1216,7 +1218,7 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
                     ) : m.role === 'assistant' ? (
                         <div className="max-w-none text-sm leading-6 text-slate-200">
                             <BrainAnswerMarkdown content={m.content} />
-                            <BrainExpertTeam experts={m.experts} timedOut={m.expertsTimedOut} summary={m.expertSummary} />
+                            <BrainExpertTeam experts={m.experts} timedOut={m.expertsTimedOut} summary={m.expertSummary} fallback={m.expertFallback} />
                         </div>
                     ) : (
                         <span className="whitespace-pre-wrap break-words">{m.content}</span>
