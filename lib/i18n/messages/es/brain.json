@@ -99,7 +99,7 @@
     "noData": "La biblioteca no tiene datos sobre eso."
   },
   "panel": {
-    "disclaimer": "Investigación, no asesoramiento financiero. Not financial advice.",
+    "disclaimer": "Investigación, no asesoramiento financiero.",
     "title": "Cerebro GerarAI",
     "titleShort": "Cerebro",
     "tickerPlaceholder": "Ticker",
@@ -290,7 +290,7 @@
       "failed": "La corrida no terminó. No se ha guardado ningún veredicto nuevo.",
       "runError": "No se ha podido lanzar el equipo. Reinténtalo en unos segundos.",
       "empty": "Todavía no hay ninguna corrida del equipo de expertos para esta empresa. Genera la primera: cada experto solo usa datos que lea en esa corrida y cada afirmación lleva su fuente.",
-      "disclaimer": "Investigación, no asesoramiento financiero (Not financial advice). La confianza se calcula de las afirmaciones con fuente, no la declara el modelo."
+      "disclaimer": "Investigación, no asesoramiento financiero. La confianza se calcula de las afirmaciones con fuente, no la declara el modelo."
     }
   },
   "aiAvailability": {
