@@ -70,6 +70,23 @@ describe('hora y cobertura por mercado', () => {
         expect(screen.getByRole('tabpanel')).not.toHaveTextContent(/cada minuto|every minute/);
     });
 
+    it('lunes antes de apertura: conserva el precio fechado del viernes, sin inferir cierre ni retraso actual', () => {
+        const monday = Date.parse('2026-12-21T02:37:00Z');
+        const friday = Date.parse('2026-12-18T16:35:00Z');
+        vi.setSystemTime(monday);
+        render(<LiveMarketsPanel initial={{ ...snapshot(quote(0, friday / 1000), null), fetchedAt: monday }} />);
+        const priced = row(indices[0].symbol);
+        expect(priced.getByText('Dato del 18/12/2026')).toBeInTheDocument();
+        expect(priced.getByText('123,45')).toBeInTheDocument();
+        expect(priced.getByText(/18\/12\/2026 · 17:35:00/)).toBeInTheDocument();
+        expect(priced.queryByText(/mercado cerrado|más antiguo de lo esperado/i)).toBeNull();
+        const missing = row(indices[1].symbol);
+        expect(missing.getByText('Sin cotización')).toBeInTheDocument();
+        expect(missing.getByText('N/D')).toBeInTheDocument();
+        expect(missing.queryByText(/123,45|0,00/)).toBeNull();
+        expect(read).not.toHaveBeenCalled();
+    });
+
     it('solo identifica pre/post de una cotización fechada y no infiere cierre de la regular', () => {
         render(<LiveMarketsPanel initial={snapshot(
             { ...quote(0, now / 1000 - 45), session: 'post' },
