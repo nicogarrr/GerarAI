@@ -4,13 +4,18 @@ import type { ExpertName, ExpertSummary } from '@/lib/chat/expert-team';
 import { useT } from '@/lib/i18n/client';
 import { ownKey } from '@/lib/i18n/own-key';
 
+// satisfies Record<ExpertName, string>: si el registro de expertos crece,
+// el typecheck rompe aquí hasta añadir la clave i18n del nuevo experto.
 const EXPERT_KEYS = {
     fundamental: 'brain.expertTeam.experts.fundamental',
     valuation: 'brain.expertTeam.experts.valuation',
     risk: 'brain.expertTeam.experts.risk',
     news: 'brain.expertTeam.experts.news',
     tax: 'brain.expertTeam.experts.tax',
-} as const;
+    portfolio: 'brain.expertTeam.experts.portfolio',
+    library_rag: 'brain.expertTeam.experts.library_rag',
+    red_team: 'brain.expertTeam.experts.red_team',
+} as const satisfies Record<ExpertName, string>;
 
 const STANCE_KEYS = {
     positive: 'brain.expertTeam.stance.positive',
