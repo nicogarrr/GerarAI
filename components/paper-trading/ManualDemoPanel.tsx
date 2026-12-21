@@ -183,9 +183,22 @@ export function ManualDemoPanel({ account, ledger, loadError = null, submitFill,
             </Button>
         </div>
     );
-    const [valuation, setValuation] = useState<DemoValuation | null>(initialValuation);
-    const [asOf, setAsOf] = useState<number | null>(valuationAsOf);
+    const [valuation, setValuation] = useState(initialValuation);
+    const [asOf, setAsOf] = useState(valuationAsOf);
     const [refreshError, setRefreshError] = useState<string | null>(null);
+    const [previousValuation, setPreviousValuation] = useState({ value: initialValuation, asOf: valuationAsOf });
+    const valuationGeneration = useRef(0);
+    useLayoutEffect(() => {
+        valuationGeneration.current += 1;
+    }, [initialValuation, valuationAsOf]);
+    // Un refresh de la página puede renovar la valoración sin remontar el panel.
+    // El asOf es la fecha de la cotización más antigua, no el orden de las lecturas.
+    if (previousValuation.value !== initialValuation || previousValuation.asOf !== valuationAsOf) {
+        setPreviousValuation({ value: initialValuation, asOf: valuationAsOf });
+        setValuation(initialValuation);
+        setAsOf(valuationAsOf);
+        setRefreshError(null);
+    }
     const [pending, startTransition] = useTransition();
     // Paginación del historial: `ledger` (prop) es la primera página; las
     // siguientes se acumulan aquí. Transición PROPIA (no comparte `pending`
@@ -256,9 +269,7 @@ export function ManualDemoPanel({ account, ledger, loadError = null, submitFill,
             if (result.orders.length > 0) onLoaded?.();
         });
     };
-    // Si cambian posiciones, cantidades o costes tras valorar, la valoracion
-    // guardada ya no describe la cuenta: se oculta (nada de totales viejos
-    // mezclados con filas nuevas) hasta pulsar el boton.
+    // No mezclar totales anteriores con posiciones nuevas.
     const positions = account?.positions ?? [];
     const valuationIsCurrent = valuation !== null && valuationMatches(valuation, positions);
     const activeValuation = valuationIsCurrent ? valuation : null;
@@ -274,6 +285,7 @@ export function ManualDemoPanel({ account, ledger, loadError = null, submitFill,
         if (!refreshValuation) return;
         const lock = refreshLock.current;
         if (lock.inFlight) return;
+        const generation = valuationGeneration.current;
         lock.inFlight = true;
         lock.lastStart = Date.now();
         setRefreshing(true);
@@ -287,16 +299,18 @@ export function ManualDemoPanel({ account, ledger, loadError = null, submitFill,
                 lock.failures = result.listingUnavailable || result.quoteFetchFailed ? lock.failures + 1 : 0;
                 // Retry-After expuesto por el proveedor: no reintentar antes.
                 lock.holdUntil = result.retryAfterSeconds ? Date.now() + result.retryAfterSeconds * 1000 : 0;
-                setValuation(result.valuation);
-                setAsOf(result.asOf);
-                setRefreshError(null);
+                if (generation === valuationGeneration.current) {
+                    setValuation(result.valuation);
+                    setAsOf(result.asOf);
+                    setRefreshError(null);
+                }
             } else {
                 lock.failures += 1;
-                setRefreshError(ti('paperTrading.valuation.refreshError', { error: result.error }));
+                if (generation === valuationGeneration.current) setRefreshError(ti('paperTrading.valuation.refreshError', { error: result.error }));
             }
         } catch {
             lock.failures += 1;
-            setRefreshError(ti('paperTrading.valuation.refreshErrorNetwork'));
+            if (generation === valuationGeneration.current) setRefreshError(ti('paperTrading.valuation.refreshErrorNetwork'));
         } finally {
             lock.inFlight = false;
             setRefreshing(false);

@@ -78,6 +78,45 @@ describe('valuation refresh gates', () => {
             const count = refresh.mock.calls.length; await tick(gap - 60_000); expect(refresh).toHaveBeenCalledTimes(count); await tick(); expect(refresh).toHaveBeenCalledTimes(count + 1);
         }
     });
+    it.each(['quotes', 'network'] as const)('keeps the server snapshot when an earlier refresh finishes late (%s)', async (mode) => {
+        let resolve!: (value: RefreshResult) => void;
+        let reject!: (error: Error) => void;
+        const refresh = vi.fn(() => new Promise<RefreshResult>((ok, fail) => { resolve = ok; reject = fail; }));
+        const ui = setup({ valuation, valuationAsOf: Date.UTC(2026, 0, 1, 10), refreshValuation: refresh });
+        await ui.tab('Positions');
+        fireEvent.click(screen.getByRole('button', { name: /update quotes/i }));
+        const fresh = { ...valuation, rows: [{ ...valuation.rows[0]!, quoteLabel: 'New server quote' }] };
+        ui.rerender({ valuation: fresh, valuationAsOf: Date.UTC(2026, 0, 1, 12) });
+        await act(async () => {
+            if (mode === 'network') reject(new Error('offline'));
+            else resolve(success({ asOf: Date.UTC(2026, 0, 1, 13) }));
+        });
+        expect(screen.getAllByText('New server quote').length).toBeGreaterThan(0);
+        expect(screen.queryByText('Fixture quote')).not.toBeInTheDocument();
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('accepts a manual refresh requested after the server update even when asOf is unchanged', async () => {
+        const fresh = { ...valuation, rows: [{ ...valuation.rows[0]!, quoteLabel: 'New manual quote' }] };
+        const refresh = vi.fn().mockResolvedValue(success({ valuation: fresh, asOf: Date.UTC(2026, 0, 1, 11) }));
+        const ui = setup({ valuation, valuationAsOf: Date.UTC(2026, 0, 1, 10), refreshValuation: refresh });
+        await ui.tab('Positions');
+        ui.rerender({ valuation: { ...valuation }, valuationAsOf: Date.UTC(2026, 0, 1, 11) });
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: /update quotes/i })); });
+        expect(screen.getAllByText('New manual quote').length).toBeGreaterThan(0);
+        expect(screen.queryByText('Fixture quote')).not.toBeInTheDocument();
+    });
+
+    it('uses a matching server valuation after a fill changes the position', async () => {
+        const ui = setup({ valuation, valuationAsOf: Date.UTC(2026, 0, 1, 12), refreshValuation: vi.fn() });
+        await ui.tab('Positions');
+        const newPosition = { ...position, quantity: 3 };
+        const revalued = { ...valuation, rows: [{ ...valuation.rows[0]!, ...newPosition, marketValue: 360, unrealizedPnl: 60, quoteLabel: 'New position quote' }], totals: [{ ...valuation.totals[0]!, marketValue: 360, costBasis: 300, unrealizedPnl: 60 }] };
+        ui.rerender({ account: { ...account, positions: [newPosition] }, valuation: revalued, valuationAsOf: Date.UTC(2026, 0, 1, 11) });
+        expect(screen.getAllByText('New position quote').length).toBeGreaterThan(0);
+        expect(screen.queryByText('Fixture quote')).not.toBeInTheDocument();
+    });
+
     it('hides stale totals after quantity changes and explains why a new valuation is needed', async () => {
         const ui = setup({ valuation, refreshValuation: vi.fn() }); await ui.tab('Positions');
         expect(screen.getByText(/1 of 1|1 position/)).toBeInTheDocument();
