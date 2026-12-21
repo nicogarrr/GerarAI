@@ -29,7 +29,12 @@ const thesis = {
 const page = () => ThesisReadingPage({ params: Promise.resolve({ ticker: 'AAPL' }) });
 
 beforeEach(() => {
-    vi.mocked(getResearchCompanySnapshot).mockResolvedValue({ company: { name: 'Apple', currency: 'USD' }, model_summary: { publishable: true, status: 'ok' } } as never);
+    vi.mocked(getResearchCompanySnapshot).mockResolvedValue({
+        company: { name: 'Apple', currency: 'USD' },
+        latest_thesis: { status: thesis.status, rating: thesis.rating },
+        model_summary: { publishable: true, status: 'ok' },
+        valuation_summary: { status: 'final' },
+    } as never);
     vi.mocked(getResearchThesisWorkspace).mockResolvedValue({ thesis } as never);
     vi.mocked(researchRequest).mockResolvedValue([thesis]);
 });
