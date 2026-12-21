@@ -34,7 +34,13 @@ def test_reuses_tick_and_only_reads_cached_metrics(monkeypatch):
     result = cli.read_snapshot(reader, now=now.timestamp()+20)
     reader.get.assert_called_once_with(wd.QUEUE_WATCHDOG_RESULT_KEY)
     assert result["sample_age_seconds"] == 20
-    assert result["queues"] == first["queue_metrics"]
+    # El CLI publica solo los contadores y la edad, no replica el snapshot
+    # interno: ni no_consumer del watchdog ni campos extra de otros productores.
+    report_fields = ("depth", "delayed", "in_flight", "deadletter", "ready_age_seconds")
+    assert result["queues"] == {
+        name: {key: row[key] for key in report_fields}
+        for name, row in first["queue_metrics"].items()
+    }
     assert result["queues"]["sec"] == dict(depth=3, delayed=1, deadletter=1, in_flight=1, ready_age_seconds=0)
     assert result["queues"]["yahoo"]["ready_age_seconds"] is None
     client.delete(wd._TICK_LOCK_KEY)
