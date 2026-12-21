@@ -109,8 +109,10 @@ def test_fecha_hoy_es_valida_y_duplicado_se_rechaza(db):
 
 
 def test_fuente_desconocida(db):
+    # «yfinance» dejo de ser desconocida en #10862 (respaldo Yahoo sin
+    # clave, con licencia declarada); la desconocida tiene que ser otra.
     with pytest.raises(ValueError, match="fuente"):
-        svc.upsert_rows(db, [_row()], source="yfinance", today=TODAY)
+        svc.upsert_rows(db, [_row()], source="fuente_inventada", today=TODAY)
 
 
 def test_error_en_base_hace_rollback(db, monkeypatch):
