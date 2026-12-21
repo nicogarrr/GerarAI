@@ -32,11 +32,13 @@ export default function ThesisMarkdownPager({ pages }: { pages: MemoPage[] }) {
   const [index, setIndex] = useState(0);
   const top = useRef<HTMLDivElement>(null);
   const selectId = useId();
+  const selector = useRef<HTMLSelectElement>(null);
   if (pages.length === 0) return null;
   const safeIndex = Math.min(index, pages.length - 1);
   const page = pages[safeIndex];
 
-  function go(next: number) {
+  function go(next: number, fromFooter = false) {
+    if (fromFooter) selector.current?.focus({ preventScroll: true });
     setIndex(next);
     const el = top.current;
     if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' });
@@ -52,6 +54,7 @@ export default function ThesisMarkdownPager({ pages }: { pages: MemoPage[] }) {
         <select
           className="h-11 min-w-0 flex-1 rounded-md border border-gray-700 bg-gray-900 px-2 text-base text-gray-100 sm:h-9 sm:text-sm"
           id={selectId}
+          ref={selector}
           onChange={(event) => go(Number(event.target.value))}
           value={safeIndex}
         >
@@ -71,8 +74,8 @@ export default function ThesisMarkdownPager({ pages }: { pages: MemoPage[] }) {
         <ThesisMarkdown content={page.body} locale={locale} />
       </div>
       <div className="mt-3 flex justify-between">
-        <Button disabled={safeIndex === 0} onClick={() => go(safeIndex - 1)} type="button" variant="outline">{t('research.previous')}</Button>
-        <Button disabled={safeIndex === pages.length - 1} onClick={() => go(safeIndex + 1)} type="button" variant="outline">{t('research.next')}</Button>
+        <Button disabled={safeIndex === 0} onClick={() => go(safeIndex - 1, true)} type="button" variant="outline">{t('research.previous')}</Button>
+        <Button disabled={safeIndex === pages.length - 1} onClick={() => go(safeIndex + 1, true)} type="button" variant="outline">{t('research.next')}</Button>
       </div>
     </div>
   );
