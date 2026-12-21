@@ -7,7 +7,8 @@ import { InfoTip } from '@/components/ui/info-tip';
 import { buttonVariants } from '@/components/ui/button';
 import { isPublicSignUpOpen } from '@/lib/config/product';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
-import { publicPageMetadata, resolvePublicCta } from '@/lib/public/public-pages';
+import { publicNavHref, publicPageMetadata, resolvePublicCta } from '@/lib/public/public-pages';
+import { REQUESTED_PATH_HEADER } from '@/lib/auth/safe-redirect';
 import { cookies, headers } from 'next/headers';
 import { readSessionWhenCookies } from '@/lib/anonymous-session';
 import { getAuth } from '@/lib/better-auth/auth';
@@ -55,7 +56,9 @@ const FIGURE_LABEL_KEYS: Record<string, TranslationKey> = {
 };
 
 export default async function PublicExamplePage() {
-    const [t, f] = await Promise.all([getT(), getFormat()]);
+    const [t, f, locale, requestHeaders] = await Promise.all([getT(), getFormat(), getLocale(), headers()]);
+    const requestedPath = requestHeaders.get(REQUESTED_PATH_HEADER) ?? '';
+    const navHref = (href: string) => publicNavHref(href, locale, requestedPath);
     // Misma detección que el shell público y Ayuda: con sesión el CTA final
     // lleva al panel, no a crear la cuenta que ya existe. Sin cookie no se
     // paga la validación; si la base de datos falla, el ejemplo se sigue
@@ -64,7 +67,6 @@ export default async function PublicExamplePage() {
         process.env.E2E_AUTH_BYPASS === '1' && process.env.NODE_ENV !== 'production';
     let signedIn = false;
     if (!browserTestBypass) {
-        const requestHeaders = await headers();
         const session = await readSessionWhenCookies(requestHeaders, async () => {
             const auth = await getAuth().catch(() => null);
             return auth ? auth.api.getSession({ headers: requestHeaders }).catch(() => null) : null;
@@ -137,7 +139,7 @@ export default async function PublicExamplePage() {
             <article className="container mx-auto py-8 sm:py-12">
                 <Link
                     className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-gray-400 hover:text-gray-200"
-                    href="/"
+                    href={navHref('/')}
                 >
                     <ArrowLeft aria-hidden="true" className="h-4 w-4" />
                     {t('landing.demoExample.backToLanding')}
@@ -554,14 +556,14 @@ export default async function PublicExamplePage() {
                 <div className="mt-8 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
                     <Link
                         className={cn(buttonVariants({ size: 'lg' }), 'bg-primary text-primary-foreground hover:bg-primary/90')}
-                        href={cta.href}
+                        href={signedIn ? cta.href : navHref(cta.href)}
                     >
                         {t(cta.labelKey)}
                         <ArrowRight aria-hidden="true" className="ml-2 h-4 w-4" />
                     </Link>
                     <Link
                         className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
-                        href="/metodologia"
+                        href={navHref('/metodologia')}
                     >
                         {t('landing.demoExample.ctaMethodology')}
                     </Link>
