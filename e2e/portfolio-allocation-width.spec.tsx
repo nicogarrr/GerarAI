@@ -3,7 +3,6 @@ import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import tailwind from '@tailwindcss/postcss';
 import postcss from 'postcss';
-import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import PortfolioAllocation from '../components/portfolio/PortfolioAllocation';
 import { LocaleProvider } from '../lib/i18n/client';
@@ -20,13 +19,14 @@ test.describe('Cartera: las barras usan el ancho disponible sin cortar el porcen
         test(`${width}px, ${locale}, ${leveraged ? 'peso largo sobre neto' : 'solo reparto'}`, async ({ page }) => {
             const known = { symbol: 'AAA', quantity: 1, value: 100_000, cost: 100_000, gain: 0, gainPercent: 0 } as PortfolioHolding;
             const unpriced = { ...known, symbol: 'CCC', value: 0, valueMissing: true };
-            const html = renderToStaticMarkup(createElement(LocaleProvider, {
-                locale,
-                children: createElement(PortfolioAllocation, {
-                    holdings: [known, unpriced], baseCurrency: 'EUR', grossExposureValue: 100_000, equityValue: 100_000,
-                    cash: leveraged ? -99_999 : 50, marginDebt: leveraged ? 99_999 : 0, netValue: leveraged ? 1 : 100_050,
-                }),
-            }));
+            const html = renderToStaticMarkup(
+                <LocaleProvider locale={locale}>
+                    <PortfolioAllocation
+                        holdings={[known, unpriced]} baseCurrency="EUR" grossExposureValue={100_000} equityValue={100_000}
+                        cash={leveraged ? -99_999 : 50} marginDebt={leveraged ? 99_999 : 0} netValue={leveraged ? 1 : 100_050}
+                    />
+                </LocaleProvider>,
+            );
             await page.setViewportSize({ width, height: 540 });
             await page.setContent(`<!doctype html><html lang="${locale}" class="dark"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><body><main class="mx-auto my-3 w-[calc(100%-2rem)] max-w-3xl">${html}</main></body></html>`);
             const es = locale === 'es';

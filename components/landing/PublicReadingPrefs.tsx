@@ -71,7 +71,7 @@ export default function PublicReadingPrefs({
   const chooseTextSize = (next: TextSize) => {
     setTextSize(next);
     persistCookie(TEXT_SIZE_COOKIE, next);
-    document.documentElement.dataset.textSize = next;
+    document.documentElement.setAttribute('data-text-size', next);
   };
 
   const sampleClass: Record<TextSize, string> = {

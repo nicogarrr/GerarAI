@@ -14,10 +14,6 @@ import {
     getInsiderFilings,
     getInsiderOperations,
     getInsiderSignals,
-    type InsiderFeedResult,
-    type InsiderFilingsResult,
-    type InsiderOperationsResult,
-    type InsiderSignalsResult,
 } from '@/lib/actions/insider.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { isAppError, isAuthError } from '@/lib/types/errors';
@@ -174,32 +170,40 @@ async function PoliticiansStream({ locale, query }: { locale: Locale; query: Pol
     return <PoliticiansListSection locale={locale} view={politicians} />;
 }
 
+async function readInsider<T>(
+    request: Promise<T>,
+    canRecover: (error: unknown) => boolean = () => true,
+): Promise<{ data: T | null; error: unknown }> {
+    try {
+        return { data: await request, error: null };
+    } catch (error) {
+        if (isAuthError(error) || !canRecover(error)) throw error;
+        return { data: null, error };
+    }
+}
+
 async function TickerSignalsStream({ retryHref, ticker }: { retryHref: string; ticker: string }) {
     const t = await getT();
-    let signals: InsiderSignalsResult | null = null;
-    let filings: InsiderFilingsResult | null = null;
     // La lectura de señales y el histórico guardado son independientes.
     // Un fallo esperado en una de ellas no borra los datos de la otra.
-    let offline = false;
-    const failedRead = (error: unknown) => {
-        if (isAuthError(error)) throw error;
-        if (isBackendUnavailableError(error)) offline = true;
-        else if (!isUnknownTicker(error)) throw error;
-        return null;
-    };
-    [signals, filings] = await Promise.all([
-        getInsiderSignals(ticker).catch(failedRead),
-        getInsiderFilings(ticker).catch(failedRead),
+    const expectedError = (error: unknown) =>
+        isBackendUnavailableError(error) || isUnknownTicker(error);
+    const [signals, filings] = await Promise.all([
+        readInsider(getInsiderSignals(ticker), expectedError),
+        readInsider(getInsiderFilings(ticker), expectedError),
     ]);
-    if (offline && !signals && !filings) {
+    if (
+        !signals.data && !filings.data &&
+        (isBackendUnavailableError(signals.error) || isBackendUnavailableError(filings.error))
+    ) {
         return <BackendOffline feature={t('insider.meta.backendFeature')} retryHref={retryHref} />;
     }
     return (
         <InsiderSignalsView
             key={ticker}
             initialTicker={ticker}
-            initialResult={signals}
-            initialFilings={filings}
+            initialResult={signals.data}
+            initialFilings={filings.data}
         />
     );
 }
@@ -214,23 +218,13 @@ async function FeedStream({ days, locale, retryHref, side }: {
     // Feed y agregado por empresa son lecturas independientes: que una
     // falle no puede tumbar la otra (estado honesto por seccion). Solo se
     // lee la pestaña activa: la de políticos no carga el feed ni al revés.
-    let feed: InsiderFeedResult | null = null;
-    let operations: InsiderOperationsResult | null = null;
-    let feedError: unknown = null;
-    let opsError: unknown = null;
-    [feed, operations] = await Promise.all([
-        getInsiderFeed(side, days).catch((error) => {
-            if (isAuthError(error)) throw error;
-            feedError = error;
-            return null;
-        }),
-        getInsiderOperations(365).catch((error) => {
-            if (isAuthError(error)) throw error;
-            opsError = error;
-            return null;
-        }),
+    const [feedRead, opsRead] = await Promise.all([
+        readInsider(getInsiderFeed(side, days)),
+        readInsider(getInsiderOperations(365)),
     ]);
-    if (isBackendUnavailableError(feedError) && isBackendUnavailableError(opsError)) {
+    const feed = feedRead.data;
+    const operations = opsRead.data;
+    if (isBackendUnavailableError(feedRead.error) && isBackendUnavailableError(opsRead.error)) {
         return <BackendOffline feature={t('insider.meta.backendFeature')} retryHref={retryHref} />;
     }
     // El histórico abarca todos los emisores y el agregado solo las empresas

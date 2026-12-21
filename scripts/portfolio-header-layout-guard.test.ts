@@ -40,7 +40,7 @@ test('F337: las barras de distribución no reservan ancho de donut ni del antigu
     assert.match(allocation, /min-w-0 flex-1 overflow-hidden/);
     // Adjacent class order is not the contract. The visible percentage must
     // stay together and out of the rail's flex shrink. Geometry is exercised
-    // on the rendered component in e2e/portfolio-allocation-width.spec.ts.
+    // on the rendered component in e2e/portfolio-allocation-width.spec.tsx.
     const percentageClasses = /<span className="([^"]+)"[^>]*>\s*\{f\.formatPercent\(item\.percentage/.exec(allocation)?.[1];
     assert.ok(percentageClasses, 'percentage column is present');
     const tokens = new Set(percentageClasses.split(/\s+/));
