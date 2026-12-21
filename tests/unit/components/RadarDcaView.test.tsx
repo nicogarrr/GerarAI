@@ -187,6 +187,18 @@ describe('RadarDcaView', () => {
         expect(line).toHaveTextContent(/26 por caída extrema sin precio verificado y 26 penny stocks/);
     });
 
+    it.each(['2026-02-29', '2026-02-30'])('no atribuye cobertura a un cierre imposible (%s)', async (invalidDay) => {
+        mockGet.mockResolvedValue({
+            ...RESULT,
+            coverage: { ...RESULT.coverage, stale: 1, latest_price_date: invalidDay, latest_scan_date: '2024-02-29' },
+        });
+        render(<RadarDcaView />);
+        const coverage = await screen.findByText(/25 vigentes \+ 2 fuera/);
+        expect(coverage).not.toHaveTextContent(invalidDay);
+        expect(coverage).toHaveTextContent(/barrido/i);
+        expect(coverage).toHaveTextContent(/29 feb 2024/i);
+    });
+
     it('error honesto sin oportunidades inventadas cuando la acción falla', async () => {
         mockGet.mockRejectedValue(new Error('down'));
         render(<RadarDcaView />);

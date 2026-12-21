@@ -283,6 +283,10 @@ export default function RadarDcaView() {
     const outsideCount = result
         ? result.coverage.invalid + result.coverage.stale + implausibleCount + pennyCount
         : 0;
+    const staleCoverage = (result?.coverage.stale ?? 0) > 0;
+    const latestCoveragePrice = staleCoverage ? formatMarketDate(result?.coverage.latest_price_date, undefined, '') : '';
+    const latestCoverageScan = staleCoverage && !latestCoveragePrice
+        ? formatMarketDate(result?.coverage.latest_scan_date, undefined, '') : '';
     const qualityExcluded = qualityClear ? result?.excluded?.quality : null;
     // El vacío solo es «por calidad» si ese paso dejó la lista a cero.
     // filter_counts es la cadena real (buscador -> sector -> calidad ->
@@ -536,12 +540,12 @@ export default function RadarDcaView() {
                         })}
                         {/* Hueco fechado: si hay antiguas, de cuándo es la
                             última señal evaluada, no solo cuántas caducaron. */}
-                        {result.coverage.stale > 0 && result.coverage.latest_price_date
-                            ? ` · ${t('propicks.radarDca.signal', { date: formatMarketDate(result.coverage.latest_price_date, undefined, result.coverage.latest_price_date) })}`
-                            : result.coverage.stale > 0 && result.coverage.latest_scan_date
+                        {latestCoveragePrice
+                            ? ` · ${t('propicks.radarDca.signal', { date: latestCoveragePrice })}`
+                            : latestCoverageScan
                                 // Sin fecha de cierre (snapshots antiguos): se
                                 // fecha el último barrido, no se inventa el cierre.
-                                ? ` · ${t('propicks.radarDca.lastScan', { date: formatMarketDate(result.coverage.latest_scan_date, undefined, result.coverage.latest_scan_date) })}`
+                                ? ` · ${t('propicks.radarDca.lastScan', { date: latestCoverageScan })}`
                                 : ''}
                     </p>
                 )}
