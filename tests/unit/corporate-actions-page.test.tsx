@@ -63,6 +63,22 @@ describe('página de acciones corporativas', () => {
         expect(viewProps.ticker).toBe('TSLA');
     });
 
+    it('conserva el evento del ticker exacto aunque exista su alias preferido', async () => {
+        const event = { action_type: 'split', effective_date: '2020-05-04', ratio: 2, in_portfolio: true };
+        const alias = { ...event, id: 1, ticker: 'FOO', applied: true };
+        const exact = { ...event, id: 2, ticker: 'FOO.MC', applied: false };
+        const duplicate = { ...exact, id: 3, in_portfolio: false };
+        getCorporateActions.mockResolvedValue([alias, exact, duplicate]);
+
+        const { unmount } = render(await CorporateActionsPage({ searchParams: params('foo.mc') }));
+        expect(screen.getByText('1 evento')).toBeInTheDocument();
+        expect(viewProps.initialActions).toEqual([exact]);
+
+        unmount();
+        render(await CorporateActionsPage({ searchParams: params() }));
+        expect(viewProps.initialActions).toEqual([alias]);
+    });
+
     it('acepta la misma empresa repetida sin ampliar el alcance', async () => {
         getCorporateActions.mockResolvedValue([{ ticker: 'FOO&B' }, { ticker: 'AAPL' }]);
         render(await CorporateActionsPage({ searchParams: params([' foo&b ', 'FOO&B']) }));

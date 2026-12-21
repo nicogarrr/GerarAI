@@ -100,7 +100,7 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
     // checkbox cambiaba el texto «ocultos» pero la tabla no revelaba nada.
     // Un evento, una fila: duplicados ya en BD no se pintan dos veces ni
     // cuentan dos veces en visibles/ocultos/total.
-    const [actions, setActions] = useState<DataRecord[]>(() => dedupeCorporateActions(initialActions));
+    const [actions, setActions] = useState<DataRecord[]>(() => dedupeCorporateActions(initialActions, ticker));
 
     // Filtro por empresa al llegar desde la ficha (?ticker=): se aplica a la
     // lista inicial Y a cada refetch, o la tabla volveria a mostrar todas las
@@ -193,7 +193,7 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
             hideTitle
             records={visibleActions}
             fetchRecords={async () => {
-                const fresh = dedupeCorporateActions(await getCorporateActions() as DataRecord[]);
+                const fresh = dedupeCorporateActions(await getCorporateActions() as DataRecord[], ticker);
                 setActions(fresh);
                 return sortCorporateActions(fresh.filter(matchesScope), today());
             }}
