@@ -39,7 +39,7 @@ PAUSED_STATUSES: frozenset[str] = frozenset({"paused"})
 class PipelineInputsResult:
     """Qué dejó el pipeline de inputs en una corrida."""
 
-    status: str  # disabled | no_tenant | ok | partial | error
+    status: str  # disabled | no_tenant | ok | paused | partial | error
     recopilador: dict[str, Any] = field(default_factory=dict)
     analista: dict[str, Any] = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)
@@ -82,19 +82,24 @@ def _stage_dict(result: Any) -> dict[str, Any]:
     return _jsonable(data)
 
 
-def _pipeline_status(
-    recopilador: dict[str, Any], analista: dict[str, Any], errors: Sequence[str]
+def pipeline_inputs_status(
+    recopilador: dict[str, Any], analista: dict[str, Any], errors: Sequence[str] = (),
 ) -> str:
+    """Estado común del pipeline y del diagnóstico que imprime la tesis.
+
+    Una pausa por cuota, un resultado rechazado o una etapa ausente no
+    equivalen a completar el trabajo. «Sin datos» constatado sí es resultado.
+    """
     statuses = (recopilador.get("status"), analista.get("status"))
-    stage_error = "error" in statuses
     usable = any(status in USABLE_STATUSES for status in statuses)
-    if not errors and not stage_error and any(status in PAUSED_STATUSES for status in statuses):
+    incomplete = bool(errors) or any(
+        status not in USABLE_STATUSES | PAUSED_STATUSES for status in statuses
+    )
+    if incomplete:
+        return "partial" if usable else "error"
+    if any(status in PAUSED_STATUSES for status in statuses):
         return "partial" if usable else "paused"
-    if not errors and not stage_error:
-        return "ok"
-    if usable:
-        return "partial"
-    return "error"
+    return "ok"
 
 
 def run_pipeline_inputs(
@@ -158,11 +163,11 @@ def run_pipeline_inputs(
         ),
     )
     return PipelineInputsResult(
-        status=_pipeline_status(recopilador, analista, errors),
+        status=pipeline_inputs_status(recopilador, analista, errors),
         recopilador=recopilador,
         analista=analista,
         errors=errors,
     )
 
 
-__all__ = ["PipelineInputsResult", "run_pipeline_inputs"]
+__all__ = ["PipelineInputsResult", "pipeline_inputs_status", "run_pipeline_inputs"]

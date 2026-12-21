@@ -25,7 +25,7 @@ EXPECTED_TOOLS = {
     "news": ("news_events",),
     "tax": ("user_position", "irpf_savings_bands", "sale_tax_estimate"),
     "portfolio": ("portfolio_concentration", "user_position"),
-    "library_rag": ("investment_principles_and_lessons",),
+    "library_rag": ("investment_principles_and_lessons", "library_document_excerpts"),
     "red_team": ("risk_events", "thesis_value_drivers", "valuation_engine"),
 }
 
@@ -53,7 +53,7 @@ def db(monkeypatch):
                                   period="FY", fiscal_year=2025, source_type="SEC", source_id="10-K-2025",
                                   is_reported=True),
                     NewsEvent(tenant_id=tenant, company_id=msft.id, date=date(2026, 10, 20), title=secret,
-                              source="Reuters", url="https://example.com/n", materiality_score=70),
+                              source="Reuters", url=f"https://example.com/{secret}", materiality_score=70),
                     RiskEvent(tenant_id=tenant, company_id=msft.id, severity="high", event_type="leverage",
                               message=f"deuda {secret}", status="open"),
                     Position(tenant_id=tenant, company_id=msft.id, quantity=10, average_cost=300,
@@ -71,7 +71,10 @@ def db(monkeypatch):
 def test_every_expert_has_versioned_bilingual_prompt():
     for spec in default_experts():
         definition = prompt_registry.PROMPTS[spec.prompt_name]
-        assert definition.version in {"expert-team-v1", "expert-team-v2"}
+        if spec.name == "library_rag":
+            assert definition.version == "expert-team-v3"
+        else:
+            assert definition.version in {"expert-team-v1", "expert-team-v2"}
         assert definition.text_en and "English" in definition.text_en
         assert "español" in definition.text
 
@@ -108,7 +111,8 @@ def test_tools_only_return_the_runs_tenant(db):
     assert [f.data["values"]["revenue"] for f in facts] == [245.0]
     assert facts[0].source == {"table": "financial_facts", "filing": "SEC:10-K-2025", "period": "FY", "date": "2025"}
     news = tools["news_events"].fn(ctx)
-    assert [n.data["title"] for n in news] == ["A-NEWS"]
+    assert [n.source["url"] for n in news] == ["https://example.com/A-NEWS"]
+    assert news[0].data["title"] == "Hecho relevante (titular original en la fuente enlazada)"
     assert news[0].source["date"] == "2026-10-20" and news[0].source["source"] == "Reuters"
     risks = tools["risk_events"].fn(ctx)
     assert [r.data["message"] for r in risks] == ["deuda A-NEWS"]

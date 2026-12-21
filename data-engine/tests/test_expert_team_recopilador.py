@@ -90,6 +90,7 @@ def db():
                 summary="A post says Partner D signed a deal.",
                 source="X",
                 url=POST_URL,
+                materiality_score=7,  # relevante para la tesis no equivale a oficial
             )
         )
         session.flush()

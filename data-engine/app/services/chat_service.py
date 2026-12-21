@@ -3210,13 +3210,17 @@ class ChatService:
             baseline.llm_trace = {"fallback": True, "fallback_reason": "chat_total_deadline"}
             baseline.context = context_echo
             return baseline
-        # Equipo de expertos (EXPERT_TEAM_ENABLED, apagado por defecto): solo
-        # preguntas sobre una empresa que piden ≥2 expertos; cualquier fallo o
-        # ninguna afirmación con fuente sigue por la síntesis de siempre.
+        # Los atajos deterministas anteriores conservan prioridad. En análisis
+        # dirigidos por empresa, el respaldo conserva la causa real del equipo.
+        team_route: dict[str, str] = {}
         if ticker:
             from app.services.expert_team import chat as expert_chat
 
-            if expert_chat.wants_team(question or "", ticker):
+            team_status = expert_chat.team_routing_status(question or "", ticker)
+            if team_status == "disabled":
+                team_route["status"] = "disabled"
+            if team_status == "eligible":
+                team_route["status"] = "unavailable"
                 # Sin remaining_seconds() a pelo (r18): si el plazo vencio
                 # entre la comprobacion de arriba y aqui, la excepcion
                 # perdia el baseline ya construido y el usuario recibia el
@@ -3232,6 +3236,7 @@ class ChatService:
                     ticker,
                     self.provider,
                     deadline_s=(remaining_seconds() if chat_remaining is None else chat_remaining) - 5.0,
+                    routing=team_route,
                 )
                 if team_answer is not None:
                     team_answer.context = context_echo
@@ -3241,6 +3246,7 @@ class ChatService:
                     baseline.llm_trace = {
                         "fallback": True,
                         "fallback_reason": "expert_team_budget_exhausted",
+                        "expert_team_routing": team_route,
                     }
                     baseline.context = context_echo
                     return baseline
@@ -3277,6 +3283,8 @@ class ChatService:
                             "confidence": gate.confidence,
                         },
                     }
+                    if team_route:
+                        baseline.llm_trace["expert_team_routing"] = team_route
                     baseline.context = context_echo
                     return baseline
             except Exception:  # noqa: BLE001 — Jev nunca rompe el chat
@@ -3332,6 +3340,8 @@ class ChatService:
                 history=history,
                 page=page_payload,
             )
+        if team_route:
+            response.llm_trace = {**(response.llm_trace or {}), "expert_team_routing": team_route}
         response.context = context_echo
         return response
 

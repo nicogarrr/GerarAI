@@ -8,6 +8,17 @@
 export const EXPERT_NAMES = ['fundamental', 'valuation', 'risk', 'news', 'tax', 'portfolio', 'library_rag', 'red_team'] as const;
 export type ExpertName = (typeof EXPERT_NAMES)[number];
 
+const FALLBACK_STATUSES = ['disabled', 'no_budget', 'timeout', 'error', 'no_cited_evidence', 'unavailable'] as const;
+export type ExpertTeamFallback = (typeof FALLBACK_STATUSES)[number];
+
+/** No atribuir una síntesis a un equipo, ni pintar mensajes arbitrarios del motor. */
+export function expertTeamFallbackFromResponse(response: { model?: string | null; llm_trace?: unknown }): ExpertTeamFallback | null {
+    if (response.model === 'expert_team') return null;
+    const trace = response.llm_trace as { expert_team_routing?: { status?: unknown } } | undefined | null;
+    const status = trace?.expert_team_routing?.status;
+    return FALLBACK_STATUSES.find((candidate) => candidate === status) ?? null;
+}
+
 type ExpertTrace = { expert_team?: { plan?: unknown; answered?: unknown; timed_out?: unknown; experts?: unknown } } | null | undefined;
 
 function names(value: unknown): ExpertName[] | null {

@@ -1,6 +1,6 @@
 'use client';
 
-import type { ExpertName, ExpertSummary } from '@/lib/chat/expert-team';
+import type { ExpertName, ExpertSummary, ExpertTeamFallback } from '@/lib/chat/expert-team';
 import { useT } from '@/lib/i18n/client';
 import { ownKey } from '@/lib/i18n/own-key';
 
@@ -38,10 +38,12 @@ export function BrainExpertTeam({
     experts,
     timedOut,
     summary,
+    fallback,
 }: {
     experts?: ExpertName[] | null;
     timedOut?: ExpertName[] | null;
     summary?: ExpertSummary[] | null;
+    fallback?: ExpertTeamFallback | null;
 }) {
     const t = useT();
     // Nombres, posturas y confianzas llegan del backend: solo claves
@@ -50,9 +52,16 @@ export function BrainExpertTeam({
         const key = ownKey(map, token);
         return key ? t(key as Parameters<typeof t>[0]) : token;
     };
-    if (!experts?.length) return null;
+    if (!experts?.length) {
+        if (!fallback) return null;
+        const key = fallback === 'disabled' ? 'brain.expertTeam.fallbackDisabled'
+            : fallback === 'no_budget' || fallback === 'timeout' ? 'brain.expertTeam.fallbackTimeout'
+            : fallback === 'no_cited_evidence' ? 'brain.expertTeam.fallbackEvidence'
+            : 'brain.expertTeam.fallbackUnavailable';
+        return <p className="mt-2 text-xs text-slate-400 not-prose">{t(key)}</p>;
+    }
     return (
-        <p data-testid="brain-expert-team" className="mt-2 text-xs text-slate-400 not-prose">
+        <div data-testid="brain-expert-team" className="mt-2 text-xs text-slate-400 not-prose">
             <span className="font-semibold text-slate-300">{t('brain.expertTeam.title')}</span>
             {': '}
             {experts.map((name) => t(EXPERT_KEYS[name])).join(' · ')}
@@ -75,6 +84,6 @@ export function BrainExpertTeam({
                 </span>
             ) : null}
             <span className="block">{t('brain.expertTeam.note')}</span>
-        </p>
+        </div>
     );
 }

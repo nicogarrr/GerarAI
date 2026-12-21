@@ -425,6 +425,54 @@ def build_tools(db: Session, *, today: date | None = None) -> dict[str, ToolSpec
             },
         )
 
+    def library_document_excerpts(ctx: RunContext) -> list[ToolOutput]:
+        """Fragmentos de documentos propios solo para el turno privado del chat."""
+        # Una tesis puede publicarse. No llevar estas notas crudas a ese flujo.
+        # Los recuperadores de biblioteca usan la sesión, no el tenant del modelo.
+        if (ctx.mode != "chat" or type(ctx.tenant_id) is not int or ctx.tenant_id <= 0
+                or db.info.get("tenant_id") != ctx.tenant_id or not ctx.question):
+            return []
+        from app.services.library_context import (
+            company_library_context,
+            lexical_library_context,
+            named_investors,
+        )
+
+        question = ctx.question[:800]
+        company = _company(db, ctx)
+        if company is None:
+            return []
+        rows = company_library_context(db, company, question, limit=2)
+        authors = named_investors(question)
+        if authors:
+            rows.extend(
+                row for row in lexical_library_context(db, question, authors=authors, limit=2)
+                if not row.get("ticker") or str(row["ticker"]).strip().upper() == company.ticker
+            )
+        out: list[ToolOutput] = []
+        seen: set[int] = set()
+        for row in rows:
+            chunk_id, doc_id = row.get("chunk_id"), row.get("knowledge_document_id")
+            excerpt = str(row.get("text") or "").strip()[:900]
+            if type(chunk_id) is not int or type(doc_id) is not int or doc_id <= 0 or chunk_id in seen or not excerpt:
+                continue
+            seen.add(chunk_id)
+            source = {
+                "table": "knowledge_chunks", "id": str(chunk_id),
+                "source": str(row.get("title") or "Biblioteca")[:180],
+                "url": f"/knowledge?document={doc_id}",
+            }
+            if row.get("year"):
+                source["date"] = str(row["year"])
+            if type(row.get("page_number")) is int and row["page_number"] > 0:
+                source["page"] = str(row["page_number"])
+            out.append(ToolOutput(source=source, data={
+                "excerpt": excerpt, "evidence_role": row["evidence_role"],
+            }))
+            if len(out) >= 3:
+                break
+        return out
+
     def moat_quality(ctx: RunContext) -> ToolOutput | None:
         """Marco de calidad MOAT V2 guardado: score, checks evaluables/no y
         source_fact_ids como cita. Sin dato evaluable devuelve el estado
@@ -461,6 +509,8 @@ def build_tools(db: Session, *, today: date | None = None) -> dict[str, ToolSpec
         ("user_position", user_position, "Posición del usuario en la empresa"),
         ("irpf_savings_bands", irpf_savings_bands, "Tramos de la base del ahorro del IRPF del año"),
         ("sale_tax_estimate", sale_tax_estimate, "IRPF estimado si vendes hoy toda la posición"),
+        ("library_document_excerpts", library_document_excerpts,
+         "Fragmentos citables de documentos privados de la biblioteca (solo chat, no hechos oficiales)"),
         ("investment_principles_and_lessons", investment_principles_and_lessons,
          "Principios de inversión aprobados y lecciones de decisiones del usuario (OFICIAL)"),
     ]

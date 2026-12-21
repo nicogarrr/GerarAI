@@ -7,7 +7,7 @@ import { trimBrainHistory, type BrainHistoryTurn } from '@/lib/brain/history';
 import type { BrainPageContext } from '@/lib/brain/page-context';
 import type { ProposedActionTarget } from '@/lib/brain/proposed-actions';
 import { toPortfolioChatCitations } from '@/lib/chat/citations';
-import { expertTeamFromResponse, expertTeamSummaryFromResponse, expertTeamTimeoutsFromResponse } from '@/lib/chat/expert-team';
+import { expertTeamFallbackFromResponse, expertTeamFromResponse, expertTeamSummaryFromResponse, expertTeamTimeoutsFromResponse } from '@/lib/chat/expert-team';
 import { requestLocale } from '@/lib/research/backend-error-locale';
 import { jsonBody, researchRequest } from '@/lib/research/client';
 import { researchRateLimitWaitSeconds } from '@/lib/research/rate-limit';
@@ -270,6 +270,7 @@ export async function chatWithPortfolio(
         experts: expertTeamFromResponse(response),
         expertsTimedOut: expertTeamTimeoutsFromResponse(response),
         expertSummary: expertTeamSummaryFromResponse(response),
+        expertFallback: expertTeamFallbackFromResponse(response),
         context: response.context ?? null,
     };
 }

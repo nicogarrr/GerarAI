@@ -802,7 +802,14 @@ def _expert_inputs_from_pipeline(pipeline: dict | None) -> dict:
     analista = stages.get("mezcla_analistas") or {}
     if not recopilador and not analista:
         return {}
-    return {"status": "ok", "recopilador": recopilador, "analista": analista, "errors": []}
+    from app.services.expert_team.pipeline import pipeline_inputs_status
+
+    return {
+        "status": pipeline_inputs_status(recopilador, analista),
+        "recopilador": recopilador,
+        "analista": analista,
+        "errors": [],
+    }
 
 
 def _experts_timeout() -> float:

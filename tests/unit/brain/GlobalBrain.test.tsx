@@ -326,7 +326,10 @@ describe('GlobalBrain: chat de cartera', () => {
         const external = screen.getByRole('link', { name: 'SEC' });
         expect(external).toHaveAttribute('target', '_blank');
         expect(external).toHaveAttribute('rel', expect.stringContaining('noopener'));
-        expect(screen.getByRole('region', { name: 'Fuentes de la conversación' })).toHaveTextContent('Informe 10-K');
+        const sources = screen.getByLabelText('Fuentes de esta respuesta', { selector: 'details' });
+        expect(sources).not.toHaveAttribute('open');
+        fireEvent.click(within(sources).getByText('Fuentes (1)'));
+        expect(within(sources).getByRole('link', { name: 'Informe 10-K' })).toHaveAttribute('href', 'https://sec.gov/10k');
         expect(chatWithPortfolio).toHaveBeenCalledWith(
             '¿Cuántas posiciones?', 'u1',
             { path: '/portfolio', label: 'Cartera', ticker: null, view: { kind: 'portfolio', tab: 'resumen' } },
@@ -334,10 +337,7 @@ describe('GlobalBrain: chat de cartera', () => {
         );
         expect(screen.getByRole('status').textContent).toBe(''); // región estable, vacía
     });
-    it('dos respuestas con citas solapadas: una sola sección de fuentes por conversación, sin repetir', async () => {
-        // Auditoría A10: «Fuentes de esta respuesta» se repetía por cada
-        // respuesta del Cerebro. Ahora hay una sola sección al final del
-        // historial, con cada fuente una sola vez.
+    it('dos respuestas mantienen sus fuentes y su numeración independiente', async () => {
         chatWithPortfolio
             .mockResolvedValueOnce({
                 success: true, message: 'Primera respuesta',
@@ -359,22 +359,18 @@ describe('GlobalBrain: chat de cartera', () => {
         await screen.findByText('Primera respuesta');
         ask('Segunda pregunta');
         await screen.findByText('Segunda respuesta');
-        expect(screen.getAllByRole('region', { name: 'Fuentes de la conversación' })).toHaveLength(1);
-        const refs = screen.getAllByRole('navigation', { name: 'Fuentes de esta respuesta' });
+        const refs = screen.getAllByLabelText('Fuentes de esta respuesta', { selector: 'details' });
         expect(refs).toHaveLength(2);
-        const firstShared = within(refs[0]).getByRole('link', { name: /Informe 10-K/ });
-        const secondShared = within(refs[1]).getByRole('link', { name: /Informe 10-K/ });
-        expect(secondShared.getAttribute('href')).toBe(firstShared.getAttribute('href'));
-        for (const link of within(refs[0]).getAllByRole('link')) expect(link).toHaveClass('min-h-11', 'min-w-11');
-        expect(within(refs[0]).getByRole('list')).toHaveClass('flex-wrap');
-        expect(within(refs[0]).getByRole('link', { name: /Carta 2021/ })).toBeInTheDocument();
-        expect(within(refs[1]).queryByRole('link', { name: /Carta 2021/ })).not.toBeInTheDocument();
-        expect(within(refs[1]).getByRole('link', { name: /Nota 2022/ })).toBeInTheDocument();
-        fireEvent.click(secondShared);
-        expect(document.getElementById(secondShared.getAttribute('href')!.slice(1))).toHaveFocus();
-        expect(screen.getAllByText('Informe 10-K')).toHaveLength(1);
-        expect(screen.getAllByText('Carta 2021')).toHaveLength(1);
-        expect(screen.getAllByText('Nota 2022')).toHaveLength(1);
+        for (const ref of refs) {
+            expect(ref).not.toHaveAttribute('open');
+            fireEvent.click(within(ref).getByText('Fuentes (2)'));
+            expect(within(ref).getByRole('link', { name: 'Informe 10-K' })).toHaveAttribute('href', 'https://sec.gov/10k');
+            expect(within(ref).getByText('[1]')).toBeInTheDocument();
+            expect(within(ref).getByText('[2]')).toBeInTheDocument();
+        }
+        expect(within(refs[0]).getByText('Carta 2021')).toBeInTheDocument();
+        expect(within(refs[1]).queryByText('Carta 2021')).not.toBeInTheDocument();
+        expect(within(refs[1]).getByText('Nota 2022')).toBeInTheDocument();
     });
     it('conserva el borrador editado mientras se comprueba disponibilidad', async () => {
         let resolve!: (allowed: boolean) => void;

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from app.llm.errors import ProviderHTTPError, ProviderTransportError
 from app.services.budget import BudgetExceededError
-from app.services.expert_team.pipeline import _pipeline_status
+from app.services.expert_team.pipeline import pipeline_inputs_status
 from app.services.expert_team.stage_status import llm_failure_problem, llm_failure_status
 
 
@@ -22,10 +22,10 @@ def test_real_failures_stay_error():
 
 
 def test_pipeline_status_declares_paused():
-    assert _pipeline_status({"status": "paused"}, {"status": "no_data"}, []) == "partial"
-    assert _pipeline_status({"status": "paused"}, {"status": "paused"}, []) == "paused"
-    assert _pipeline_status({"status": "stored"}, {"status": "full_data"}, []) == "ok"
-    assert _pipeline_status({"status": "error"}, {"status": "full_data"}, []) == "partial"
+    assert pipeline_inputs_status({"status": "paused"}, {"status": "no_data"}, []) == "partial"
+    assert pipeline_inputs_status({"status": "paused"}, {"status": "paused"}, []) == "paused"
+    assert pipeline_inputs_status({"status": "stored"}, {"status": "full_data"}, []) == "ok"
+    assert pipeline_inputs_status({"status": "error"}, {"status": "full_data"}, []) == "partial"
 
 
 def test_paused_run_does_not_overwrite_good_trace():
