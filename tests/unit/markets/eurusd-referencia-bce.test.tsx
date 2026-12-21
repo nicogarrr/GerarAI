@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LiveMarketsPanel } from '@/components/markets/LiveMarketsPanel';
@@ -62,14 +62,17 @@ describe('EUR/USD fuente única BCE en Divisas', () => {
         expect(panel).not.toHaveTextContent('1,1734');
     });
 
-    it('sin referencia BCE no se pinta ninguna cifra de ejemplo', () => {
+    it('sin referencia BCE no se pinta ninguna cifra de ejemplo', async () => {
+        read.mockRejectedValue(new Error('live_quotes_unavailable'));
         render(
             <LocaleProvider locale="es">
                 <LiveMarketsPanel initial={snapshot(null)} />
             </LocaleProvider>,
         );
-        fireEvent.mouseDown(screen.getByRole('tab', { name: 'Divisas' }));
+        await act(async () => { fireEvent.mouseDown(screen.getByRole('tab', { name: 'Divisas' })); });
         const panel = screen.getByRole('tabpanel');
+        expect(read).toHaveBeenCalledWith('divisa', true);
+        expect(panel).toHaveTextContent('No hay datos disponibles ahora');
         // Sin BCE la fila declara la ausencia (N/D), nunca una cifra de
         // ejemplo ni una frase que la disimule.
         expect(panel).toHaveTextContent('N/D');
