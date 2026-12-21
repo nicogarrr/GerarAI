@@ -244,13 +244,13 @@ def test_pregunta_de_noticias_abre_con_las_noticias(db):
     db.add(NewsEvent(tenant_id=1, company_id=c.id,
                      date=datetime(2026, 10, 27, tzinfo=UTC),
                      title="AST SpaceMobile presenta la solicitud definitiva a la FCC",
-                     source="sec.gov", summary="s", event_type="filing"))
+                     source="sec.gov", summary="s", event_type="regulatory", materiality_score=7))
     db.commit()
     resp = asyncio.run(
         ChatService().answer(db, "¿qué noticias hay de ASTS?", "portfolio", None, use_jev=False)
     )
-    assert resp.answer.startswith("Últimas noticias guardadas:")
-    assert resp.answer.count("Últimas noticias guardadas") == 1
+    assert resp.answer.startswith("Noticias materiales guardadas, en español:")
+    assert resp.answer.count("Noticias materiales guardadas") == 1
 
 
 def test_autor_sin_documentos_con_empresa_no_vuelca_datos(db):
