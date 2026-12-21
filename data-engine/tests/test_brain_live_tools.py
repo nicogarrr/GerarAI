@@ -204,7 +204,7 @@ def test_page_context_company_used_when_question_has_none(db, monkeypatch):
 def test_live_news_relevant_dated_and_sourced(db, monkeypatch):
     company(db, "ASTS", "AST SpaceMobile")
     patch_news(monkeypatch, {"articles": [
-        {"title": "AST SpaceMobile launches BlueBird 7", "url": "https://example.com/a",
+        {"title": "AST SpaceMobile satellite launch of BlueBird 7", "url": "https://example.com/a",
          "seendate": "20270115T100000Z", "domain": "example.com", "language": "english"},
         {"title": "ASTS firma acuerdo con Vodafone", "url": "https://example.es/b",
          "seendate": "20270114T090000Z", "domain": "example.es", "language": "spanish"},
@@ -218,7 +218,7 @@ def test_live_news_relevant_dated_and_sourced(db, monkeypatch):
         {"title": "AST SpaceMobile 衛星", "url": "https://example.jp/e",
          "seendate": "20270115T120000Z", "domain": "example.jp", "language": "japanese"},
         # Duplicado exacto: una sola vez.
-        {"title": "AST SpaceMobile launches BlueBird 7", "url": "https://example.com/a2",
+        {"title": "AST SpaceMobile satellite launch of BlueBird 7", "url": "https://example.com/a2",
          "seendate": "20270115T103000Z", "domain": "example.com", "language": "english"},
     ]})
     db.info.pop("tenant_id", None)
@@ -227,10 +227,11 @@ def test_live_news_relevant_dated_and_sourced(db, monkeypatch):
     response = asyncio.run(ChatService().answer(db, "últimas noticias de ASTS", "portfolio", None))
     assert response.llm_trace["path"] == "live_news"
     assert response.llm_trace["provider_calls"] == 0
-    assert "BlueBird 7" in response.answer
+    assert "BlueBird 7" not in response.answer  # titular inglés no se vuelca
+    assert "Lanzamiento" in response.answer
     assert "Vodafone sube" not in response.answer
     assert "衛星" not in response.answer
-    assert response.answer.count("BlueBird 7") == 1
+    assert response.answer.count("Lanzamiento") == 1
     assert "sin fecha de detección" in response.answer
     assert "primera detección:" in response.answer
     assert "fecha de publicación no verificada" in response.answer
@@ -286,7 +287,7 @@ def test_price_and_news_together_answer_both(db, monkeypatch):
     company(db, "ASTS", "AST SpaceMobile")
     patch_quotes(monkeypatch, {"ASTS": live_quote("ASTS", 105.30)})
     patch_news(monkeypatch, {"articles": [
-        {"title": "AST SpaceMobile launches BlueBird 7", "url": "https://example.com/a",
+        {"title": "AST SpaceMobile satellite launch of BlueBird 7", "url": "https://example.com/a",
          "seendate": "20270115T100000Z", "domain": "example.com", "language": "english"},
     ]})
     db.info.pop("tenant_id", None)
@@ -296,7 +297,8 @@ def test_price_and_news_together_answer_both(db, monkeypatch):
         ChatService().answer(db, "precio y noticias de ASTS", "portfolio", None))
     assert response.llm_trace["path"] == "live_quote+live_news"
     assert "$105.30" in response.answer
-    assert "BlueBird 7" in response.answer
+    assert "BlueBird 7" not in response.answer  # titular inglés no se vuelca
+    assert "Lanzamiento" in response.answer
     assert len(response.sources) == 2
 
 

@@ -145,7 +145,7 @@ def test_solo_doctrina_se_ensena_citada_sin_modelo():
     # fragmentos recuperados se enseñan tal cual, citados y en sources, en
     # vez de tirarlos y responder sin fuentes. Ninguna cifra fuera del
     # fragmento citado.
-    out = _ask(_Down(_http(429)), _baseline([_DOCTRINE], answer="Fragmento de 2024."))
+    out = _ask(_Down(_http(429)), _baseline([_DOCTRINE], answer="Fragmento de 2024."), question="¿Qué dice la carta de Numantia sobre el riesgo?")
     assert "fragmentos de la biblioteca recuperados" in out.answer
     assert "«Compramos en 2024.»" in out.answer
     assert "Numantia" in out.answer and "Carta 2024" in out.answer

@@ -399,6 +399,59 @@ def _dividend_answer(db: Session, question: str, tenant: int) -> ChatResponse | 
     return _response([head, *lines, total, *tail], sources, "portfolio_dividends")
 
 
+# --- Noticias del Cerebro: materiales y en español -------------------------
+# Capturas 2026-12-21: «¿Qué noticias hay de mis empresas?» volcaba titulares
+# en inglés y ruido local (conductor de Uber fallecido, reunión de AA en
+# Brookfield pueblo) porque la ruta ordenaba solo por fecha y no miraba la
+# materialidad ya calculada en ingesta. Regla: solo hechos materiales
+# (score >= 5, nivel B o superior) y nunca titular en inglés sin traducir:
+# traducción cacheada si existe; si no, descriptor español del tipo de hecho
+# (sin inventar detalle) y el original queda en la fuente enlazada.
+MATERIAL_NEWS_MIN_SCORE = 5
+_EVENT_TYPE_ES = {
+    "dilution": "Emisión o dilución de acciones",
+    "earnings": "Resultados o previsiones",
+    "regulatory": "Hecho regulatorio",
+    "financiacion": "Financiación",
+    "cliente": "Cliente o acuerdo comercial",
+    "contract": "Contrato o acuerdo",
+    "capital_allocation": "Asignación de capital",
+    "produccion": "Producción u operaciones",
+    "lanzamiento": "Lanzamiento",
+    "permiso": "Permiso o autorización",
+    "capacidad": "Capacidad operativa",
+    "filing": "Documento oficial presentado",
+    "dividend": "Dividendo",
+    "insider": "Movimiento de insiders",
+    "analyst": "Nota de analistas",
+}
+
+
+def is_material_news(event) -> bool:
+    return int(getattr(event, "materiality_score", 0) or 0) >= MATERIAL_NEWS_MIN_SCORE
+
+
+def spanish_news_headline(event, title: str | None = None) -> str:
+    """Titular en español para el Cerebro; nunca inglés crudo en modo es."""
+    raw = " ".join((title if title is not None else getattr(event, "title", "") or "").split())
+    if _english():
+        return raw
+    try:
+        from app.services.news_headline_translation import (
+            display_translation,
+            translation_still_english,
+        )
+
+        cached = display_translation(event)
+        if cached and str(cached.get("text") or "").strip():
+            return " ".join(str(cached["text"]).split())
+        if raw and not translation_still_english(raw):
+            return raw
+    except Exception:  # noqa: BLE001 — sin traducción cacheada, descriptor
+        pass
+    label = _EVENT_TYPE_ES.get(str(getattr(event, "event_type", "") or ""), "Hecho relevante")
+    return f"{label} (titular original en la fuente enlazada)"
+
 def _company_news_answer(db: Session, company: Company, tenant: int) -> ChatResponse:
     """Noticias GUARDADAS de una empresa concreta (mencionada en la pregunta).
 
@@ -410,22 +463,28 @@ def _company_news_answer(db: Session, company: Company, tenant: int) -> ChatResp
     la posicion (es lo que "como me afecta" permite decir con datos guardados,
     sin inventar un impacto por noticia).
     """
+    from app.services.materiality_service import mentions_company
     from app.services.ticker_news_lane import _cites_company
 
     rows = db.scalars(select(NewsEvent).where(
         NewsEvent.tenant_id == tenant, NewsEvent.company_id == company.id,
-    ).order_by(NewsEvent.date.desc(), NewsEvent.id.desc()).limit(60)).all()
+    ).order_by(NewsEvent.materiality_score.desc(), NewsEvent.date.desc(), NewsEvent.id.desc()).limit(120)).all()
     lines, sources, seen = [], [], set()
     for event in rows:
+        if not is_material_news(event):
+            continue
         if not _cites_company(company, event.title or "", event.summary or ""):
             continue
-        title = re.sub(
+        if not mentions_company(f"{event.title or ''} {event.summary or ''}", company):
+            continue
+        raw_title = re.sub(
             rf"^\s*{re.escape(company.ticker)}\s*[:\-\u2013]?\s+",
             "", event.title or "", count=1, flags=re.IGNORECASE,
         ).strip()
+        title = spanish_news_headline(event, raw_title)
         if not title:
             continue
-        key = " ".join(title.lower().split())
+        key = " ".join(raw_title.lower().split())
         if key in seen:
             continue
         seen.add(key)
@@ -457,11 +516,11 @@ def _company_news_answer(db: Session, company: Company, tenant: int) -> ChatResp
             "No calculo el impacto de cada noticia: eso pediria un analisis nuevo."
         )
     if not lines:
-        head = (f"No hay noticias guardadas de {company.ticker} que citen de verdad a la empresa. "
-                "No he consultado noticias en directo.")
+        head = (f"No hay noticias materiales guardadas de {company.ticker}: lo reciente es ruido "
+                "local o sin impacto en la tesis y no te lo vuelco. No he consultado noticias en directo.")
         return _response([head, *holding_lines], [], "company_news")
     return _response(
-        [f"Ultimas noticias guardadas de {company.ticker} · {company.name}:", *lines, *holding_lines],
+        [f"Noticias materiales de {company.ticker} · {company.name}, en español:", *lines, *holding_lines],
         sources, "company_news",
     )
 
@@ -1137,16 +1196,21 @@ def answer_data_question(db: Session, question: str) -> ChatResponse | None:
         mentioned = _company_in_question(db, question)
         if mentioned is not None:
             return _company_news_answer(db, mentioned, tenant)
+        from app.services.materiality_service import mentions_company
         from app.services.ticker_news_lane import _cites_company
 
         company_ids = select(Position.company_id).where(Position.tenant_id == tenant, Position.quantity > 0)
         rows = db.execute(select(NewsEvent, Company).join(Company, Company.id == NewsEvent.company_id).where(
             NewsEvent.tenant_id == tenant, NewsEvent.company_id.in_(company_ids),
-        ).order_by(NewsEvent.date.desc(), NewsEvent.id.desc()).limit(40)).all()
+        ).order_by(NewsEvent.materiality_score.desc(), NewsEvent.date.desc(), NewsEvent.id.desc()).limit(160)).all()
         lines, sources, seen = [], [], set()
         kept_signatures: list[tuple[set[str], datetime]] = []
         from app.services.news_story_cluster import event_signature, same_story
         for event, company in rows:
+            if not is_material_news(event):
+                continue
+            if not mentions_company(f"{event.title or ''} {event.summary or ''}", company):
+                continue
             # El feed liga la noticia al ticker aunque trate de otra empresa
             # (un articulo de AEP etiquetado GOOGL): se descarta lo que no la
             # cita de verdad. Misma regla que la ruta de empresa.
@@ -1154,13 +1218,14 @@ def answer_data_question(db: Session, question: str) -> ChatResponse | None:
                 continue
             # El titular del feed ya trae el ticker pegado delante
             # ("MSFT The Bet Behind..."): no repetirlo tras "MSFT:".
-            title = re.sub(
+            raw_title = re.sub(
                 rf"^\s*{re.escape(company.ticker)}\s*[:\-–]?\s+",
                 "", event.title or "", count=1, flags=re.IGNORECASE,
             ).strip()
+            title = spanish_news_headline(event, raw_title)
             if not title:
                 continue
-            key = " ".join(title.lower().split())
+            key = " ".join(raw_title.lower().split())
             if key in seen:
                 continue
             # Dedup por historia, no por titular literal (la misma noticia
@@ -1175,7 +1240,7 @@ def answer_data_question(db: Session, question: str) -> ChatResponse | None:
             sources.append(_source("news_event", event.id, f"{company.ticker}: {title}", event.url or _link(company, "news")))
             if len(lines) == 6:
                 break
-        return _response(["Últimas noticias guardadas de tus posiciones abiertas (titulares en su idioma original):", *lines] if lines else ["No hay noticias guardadas de tus posiciones abiertas que citen de verdad a esas empresas. No he consultado noticias en directo."], sources, "portfolio_news")
+        return _response(["Noticias materiales de tus empresas, en español (sin ruido local):", *lines] if lines else ["No hay noticias materiales guardadas de tus empresas: lo reciente es ruido local o sin impacto en la tesis y no te lo vuelco. No he consultado noticias en directo."], sources, "portfolio_news")
     if theses:
         thesis_company = _company_in_question(db, question)
         rows = db.execute(select(ThesisVersion, Company).join(Company, Company.id == ThesisVersion.company_id).where(

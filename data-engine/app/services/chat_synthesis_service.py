@@ -1185,7 +1185,7 @@ def is_private_portfolio_turn(text: str) -> bool:
     return any(marker in lowered for marker in PRIVATE_PORTFOLIO_MARKERS)
 
 
-def _history_for_prompt(history: list[Any] | None) -> list[dict[str, str]]:
+def _history_for_prompt(history: list[Any] | None, *, keep_private_topic: bool = False) -> list[dict[str, str]]:
     """Últimos turnos con tope de tamaño para el generador libre.
 
     Las respuestas con datos de cartera guardados (posiciones, costes) no
@@ -1200,7 +1200,12 @@ def _history_for_prompt(history: list[Any] | None) -> list[dict[str, str]]:
         if role not in ("user", "assistant") or not text:
             continue
         if role == "assistant" and is_private_portfolio_turn(text):
-            continue
+            if not keep_private_topic:
+                continue
+            # Solo si la pregunta refiere a esa respuesta («lo que acabas
+            # de decir»): sin antecedente se perdía el hilo (2026-12-21).
+            # Viaja el tema (tickers/titulares) sin ninguna cifra privada.
+            text = re.sub(r"\d[\d.,%]*", "…", text)
         text = text[:_HISTORY_TURN_CHARS]
         if total + len(text) > _HISTORY_TOTAL_CHARS:
             break
@@ -1220,6 +1225,21 @@ def _with_fallback_notice(answer: str, response: Any) -> str:
     if not notice or not answer:
         return answer
     return f"{notice}\n\n{answer}"
+
+
+_FOLLOWUP_REF_RE = re.compile(
+    r"(?i)\b(?:lo que acabas de decir|acabas de decir|esa respuesta|tu respuesta|"
+    r"lo anterior|eso que (?:dijiste|has dicho)|de eso|en eso|sobre eso|"
+    r"what you (?:just )?said|that answer|your (?:last )?answer)\b"
+)
+_DOCTRINE_ASK_RE = re.compile(
+    r"(?i)\b(?:biblioteca|carta|cartas|autor|autores|libro|doctrina|"
+    r"qu[eé] (?:dice|dir[ií]a|opina)|seg[uú]n (?:buffett|marks|numantia|munger))\b"
+)
+
+
+def is_followup_reference(question: str | None) -> bool:
+    return bool(_FOLLOWUP_REF_RE.search(question or ""))
 
 
 class ChatSynthesisService:
@@ -1637,6 +1657,7 @@ class ChatSynthesisService:
                            **self._retrieval_trace(baseline)},
             )
         doctrine_sources = doctrine_sources[:3]
+        followup_ref = is_followup_reference(question) and bool(history)
         portfolio_rows = list(portfolio_context or []) if mixed_portfolio else []
         # Autores con fragmento propio en contexto: solo a ellos se puede
         # atribuir una opinion en la respuesta.
@@ -1669,8 +1690,13 @@ class ChatSynthesisService:
                             # Sin contexto privado (cartera/memorias/fuentes):
                             # el generador libre solo ve la pregunta.
                             "question": question,
-                            "conversation": _history_for_prompt(history) or None,
+                            "conversation": _history_for_prompt(history, keep_private_topic=followup_ref) or None,
                             "conversation_note": (
+                                "La pregunta se refiere a tu respuesta anterior en esta conversación: "
+                                "responde sobre eso, en el idioma del usuario, sin cambiar de tema ni "
+                                "volcar fragmentos de biblioteca. Los turnos previos no son fuentes "
+                                "verificadas nuevas."
+                                if followup_ref else
                                 "Turnos previos de esta conversación, solo para entender la pregunta actual; "
                                 "no son fuentes ni datos verificados."
                             ) if history else None,
@@ -1749,7 +1775,7 @@ class ChatSynthesisService:
                     allow_named_attribution=bool(doctrine),
                     allowed_investors=allowed_investors,
                     grounded_numbers=doctrine_numbers,
-                    allow_portfolio_claims=bool(portfolio_rows),
+                    allow_portfolio_claims=bool(portfolio_rows) or followup_ref,
                 )
                 if rejection is not None:
                     raise ValueError(f"Ungrounded general output: {rejection}")
@@ -1786,7 +1812,7 @@ class ChatSynthesisService:
             allow_named_attribution=bool(doctrine),
             allowed_investors=allowed_investors,
             grounded_numbers=doctrine_numbers,
-            allow_portfolio_claims=bool(portfolio_rows),
+            allow_portfolio_claims=bool(portfolio_rows) or followup_ref,
         )
         if rejection is not None:
             logger.warning("chat general fallback: ungrounded: %s", rejection)
@@ -1943,7 +1969,12 @@ class ChatSynthesisService:
             r"|\b(?:latest|most recent|newest)\s+(?:official\s+)?(?:documents?|filings?|reports?|releases?)\b",
             question or "", re.I,
         ))
-        if not data_sources and rag_sources and not official_request and not _casual_social(question or ""):
+        if (
+            not data_sources and rag_sources and not official_request
+            and not _casual_social(question or "")
+            and _DOCTRINE_ASK_RE.search(question or "")
+            and not is_followup_reference(question)
+        ):
             fragments = []
             for source in rag_sources:
                 label = str(source.get("title") or "").strip()
