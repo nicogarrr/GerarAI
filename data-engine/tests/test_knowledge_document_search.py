@@ -111,8 +111,11 @@ def test_search_treats_wildcards_literally_and_bounds_input(db):
 
 
 def test_search_paginates_with_total(db):
-    first = _get(db, "/knowledge/documents/search?q=a&limit=2").json()
-    second = _get(db, "/knowledge/documents/search?q=a&limit=2&offset=2").json()
+    # Termino de identidad comun a los 4 documentos del tenant. Antes era
+    # q=a por subcadena; desde #10863 cada termino casa como inicio de
+    # palabra (infijo no es coincidencia) y «a» solo casa en 2.
+    first = _get(db, "/knowledge/documents/search?q=personal_note&limit=2").json()
+    second = _get(db, "/knowledge/documents/search?q=personal_note&limit=2&offset=2").json()
     assert first["total"] == second["total"] == 4
     ids = [item["id"] for item in first["items"] + second["items"]]
     assert len(set(ids)) == 4
