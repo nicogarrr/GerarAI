@@ -91,7 +91,7 @@ export default function AlertInboxPager({ page, busy, stale, updating = true, on
                         (level) => t(LABELS[level]), formatNumber),
                 })}
             </p>
-        ) : pending === 0 && !stale ? (
+        ) : pending === 0 && !stale && !page.stale ? (
             <p role="status" className="mt-2 text-base font-semibold text-teal-200">
                 {t('alerts.triggered.reviewEmpty')}
             </p>

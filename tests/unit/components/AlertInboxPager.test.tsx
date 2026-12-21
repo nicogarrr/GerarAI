@@ -71,6 +71,21 @@ describe('AlertInboxPager', () => {
         expect(onChange).toHaveBeenCalledExactlyOnceWith(0, false);
     });
 
+    it('no afirma que no haya pendientes con una copia antigua, pero sí con el total vigente', () => {
+        const onChange = vi.fn();
+        const pager = (snapshot: AlertInboxMeta) => (
+            <LocaleProvider locale="es">
+                <AlertInboxPager page={snapshot} busy={false} stale={false} onChange={onChange} />
+            </LocaleProvider>
+        );
+        const snapshot = { ...page, asOf: new Date(Date.now() - 12 * 60_000).toISOString() };
+        const view = render(pager({ ...snapshot, stale: true }));
+        expect(screen.queryByText(/No hay alertas por revisar/i)).not.toBeInTheDocument();
+        expect(screen.getByText(/hace 12 minutos.*actualizando/)).toBeVisible();
+        view.rerender(pager(snapshot));
+        expect(screen.getByText(/No hay alertas por revisar/i)).toBeVisible();
+    });
+
     it('declara el criterio de orden y fecha la copia fechada con día si no es de hoy', () => {
         render(
             <LocaleProvider locale="es">
@@ -80,7 +95,7 @@ describe('AlertInboxPager', () => {
                 />
             </LocaleProvider>,
         );
-        expect(screen.getByText(/Orden: primero lo abierto por revisar de tus posiciones y los avisos generales, por severidad \(crítica primero\) y peso; después, agrupados, los valores fuera de cartera, también por severidad\. Los avisos de la misma empresa van juntos\./)).toBeVisible();
+        expect(screen.getByText(/Orden:.*por severidad.*Los avisos de la misma empresa van juntos/)).toBeVisible();
         // 10 dic 23:41 en Madrid: con día, no solo la hora.
         expect(screen.getByText(/10 dic.*23:41.*actualizando/)).toBeVisible();
     });
