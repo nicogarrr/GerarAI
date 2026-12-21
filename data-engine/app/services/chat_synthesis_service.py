@@ -780,12 +780,12 @@ def _reject_untrusted_output(payload: dict, baseline: Any, question: str) -> Non
     if missing:
         raise ValueError(f"Ungrounded number in model answer: {', '.join(missing[:5])}")
     for section in payload.get("sections", []):
-        if not isinstance(section, dict) or section.get("kind") not in GROUNDED_SECTIONS:
+        if not isinstance(section, dict) or section.get("key") not in GROUNDED_SECTIONS:
             continue
         sec_missing = _ungrounded_figures(str(section.get("body") or ""), context)
         if sec_missing:
             raise ValueError(
-                f"Ungrounded number in model section ({section.get('kind')}): {', '.join(sec_missing[:5])}"
+                f"Ungrounded number in model section ({section.get('key')}): {', '.join(sec_missing[:5])}"
             )
 
 
@@ -1159,9 +1159,12 @@ def _general_rejection(text: str, *, lang: str | None, **kwargs: Any) -> str | N
     return _general_text_rejection(text, **kwargs)
 
 
-_HISTORY_TURNS = 4
+_HISTORY_TURNS = 6
 _HISTORY_TURN_CHARS = 400
-_HISTORY_TOTAL_CHARS = 1600
+# El último turno del asistente es el antecedente de «¿y eso?»/«resúmelo»:
+# con 400 caracteres por la cabeza se perdía justo la parte final (riesgos).
+_HISTORY_LAST_ASSISTANT_CHARS = 1200
+_HISTORY_TOTAL_CHARS = 2600
 
 
 # Fragmentos de las respuestas deterministas con datos privados de cartera
@@ -1177,6 +1180,13 @@ PRIVATE_PORTFOLIO_MARKERS = (
     "valor de tus posiciones",
     "datos guardados en la app",
     "patrimonio neto",
+    # Modo en: la misma respuesta de cartera no debe viajar con cifras.
+    "open positions",
+    "saved portfolio",
+    "saved position",
+    "value of your positions",
+    "data saved in the app",
+    "net worth",
 )
 
 
@@ -1194,6 +1204,7 @@ def _history_for_prompt(history: list[Any] | None, *, keep_private_topic: bool =
     """
     kept: list[dict[str, str]] = []
     total = 0
+    seen_assistant = False
     for turn in reversed((history or [])[-_HISTORY_TURNS:]):
         role = getattr(turn, "role", None)
         text = " ".join((getattr(turn, "content", "") or "").split())
@@ -1206,7 +1217,13 @@ def _history_for_prompt(history: list[Any] | None, *, keep_private_topic: bool =
             # de decir»): sin antecedente se perdía el hilo (2026-12-21).
             # Viaja el tema (tickers/titulares) sin ninguna cifra privada.
             text = re.sub(r"\d[\d.,%]*", "…", text)
-        text = text[:_HISTORY_TURN_CHARS]
+        if role == "assistant" and not seen_assistant:
+            seen_assistant = True
+            if len(text) > _HISTORY_LAST_ASSISTANT_CHARS:
+                half = _HISTORY_LAST_ASSISTANT_CHARS // 2
+                text = text[:half] + " […] " + text[-half:]
+        else:
+            text = text[:_HISTORY_TURN_CHARS]
         if total + len(text) > _HISTORY_TOTAL_CHARS:
             break
         total += len(text)
@@ -1230,7 +1247,19 @@ def _with_fallback_notice(answer: str, response: Any) -> str:
 _FOLLOWUP_REF_RE = re.compile(
     r"(?i)\b(?:lo que acabas de decir|acabas de decir|esa respuesta|tu respuesta|"
     r"lo anterior|eso que (?:dijiste|has dicho)|de eso|en eso|sobre eso|"
-    r"what you (?:just )?said|that answer|your (?:last )?answer)\b"
+    r"res[uú]melo|res[uú]meme(?:lo)?|expl[ií]calo(?:\s+mejor)?|"
+    r"qu[eé] quieres decir|a qu[eé] te refieres|"
+    r"what you (?:just )?said|that answer|your (?:last )?answer|"
+    r"summari[sz]e (?:it|that)|explain (?:it|that)(?: better)?|"
+    r"what do you mean)\b"
+)
+# Anáforas cortas: solo cuentan como seguimiento si la pregunta entera es
+# breve («¿y eso?», «¿por qué?», «¿y los riesgos?»); en una pregunta larga
+# «eso» puede referirse a otra cosa y no debe secuestrar el hilo.
+_FOLLOWUP_SHORT_RE = re.compile(
+    r"(?i)^\s*[¿¡]?\s*(?:y\s+)?(?:eso|esto|por\s+qu[eé]|"
+    r"(?:qu[eé]\s+)?riesgos(?:\s+ves)?|y\s+los\s+riesgos|"
+    r"and that|why|what risks)\s*[?!.]*\s*$"
 )
 _DOCTRINE_ASK_RE = re.compile(
     r"(?i)\b(?:biblioteca|carta|cartas|autor|autores|libro|doctrina|"
@@ -1238,8 +1267,29 @@ _DOCTRINE_ASK_RE = re.compile(
 )
 
 
+_ES_STOPWORDS = frozenset(
+    "de la el en y los del las un una con por para que es se su al lo como más pero sus ya o este sí porque esta".split()
+)
+_EN_STOPWORDS = frozenset(
+    "the of and in to is you that it he was for on are as with his they i at be this have from or one had by".split()
+)
+
+
+def _fragment_language_matches(text: str, *, en: bool) -> bool:
+    """Heurística de idioma por stopwords; texto corto o ambiguo pasa."""
+    words = re.findall(r"[a-záéíóúñü]+", (text or "").lower())
+    if len(words) < 12:
+        return True
+    es_hits = sum(word in _ES_STOPWORDS for word in words)
+    en_hits = sum(word in _EN_STOPWORDS for word in words)
+    if es_hits == en_hits:
+        return True
+    return en_hits > es_hits if en else es_hits > en_hits
+
+
 def is_followup_reference(question: str | None) -> bool:
-    return bool(_FOLLOWUP_REF_RE.search(question or ""))
+    text = question or ""
+    return bool(_FOLLOWUP_REF_RE.search(text) or _FOLLOWUP_SHORT_RE.match(text))
 
 
 class ChatSynthesisService:
@@ -1932,7 +1982,9 @@ class ChatSynthesisService:
         # doctrina recuperada (cartas) no es una respuesta por sí sola.
         data_sources = [
             source for source in baseline.sources or []
-            if not (isinstance(source, dict) and source.get("type") == "knowledge_chunk")
+            if not (isinstance(source, dict) and source.get("type") in {
+                "knowledge_chunk", "memory_item", "research_session",
+            })
         ]
         trace = {
             "path": "general", "fallback": True, "reason": reason, "deterministic": True,
@@ -1953,6 +2005,12 @@ class ChatSynthesisService:
             and source.get("type") == "knowledge_chunk"
             and str(source.get("text") or "").strip()
         ][:3]
+        # Fragmento en otro idioma que el del usuario: no se vuelca crudo
+        # (Howard Marks en inglés en modo es, captura 2026-12-21).
+        rag_sources = [
+            source for source in rag_sources
+            if _fragment_language_matches(str(source.get("text") or ""), en=en)
+        ]
         # Una carta o un fragmento recuperado por similitud no acredita
         # qué documento oficial está indexado ni a qué emisor pertenece.
         official_request = bool(re.search(
@@ -2002,7 +2060,17 @@ class ChatSynthesisService:
                 confidence=0,
                 llm_trace={**trace, "rag_fragments": len(rag_sources)},
             )
-        if data_sources and not latest_official_request and (baseline.answer or "").strip():
+        # El baseline general interno («CONTEXTO / SIN CALCULOS / MEMORIAS»)
+        # es andamiaje para el modelo, no una respuesta: nunca se vuelca.
+        internal_dump = bool(re.search(
+            r"(?im)^\s*(?:CONTEXTO|SIN CALCULOS|SIN CÁLCULOS|MEMORIAS|"
+            r"SIN AFIRMACIONES DE EMPRESA|Investment doctrine, not a company fact)\b",
+            baseline.answer or "",
+        ))
+        if (
+            data_sources and not latest_official_request
+            and (baseline.answer or "").strip() and not internal_dump
+        ):
             return ChatResponse(
                 answer=f"{baseline.answer.strip()}\n\n{nd}",
                 sources=data_sources,
@@ -2141,11 +2209,12 @@ class ChatSynthesisService:
                 else "Ningún fragmento de la biblioteca cumplió los criterios de relevancia y verificación."
             )
         else:
-            suffix = f" ({', '.join(sorted(set(degraded)))})"
+            # Los códigos de pata degradada son internos: van a la traza,
+            # nunca al texto que lee el usuario (knowledge_rag_v2, etc.).
             detail = (
-                f"Partial search: the document search could not be completed{suffix}. Relevant sources may be missing."
+                "Partial search: the document search could not be completed. Relevant sources may be missing."
                 if en
-                else f"Búsqueda parcial: no se pudo completar la consulta de documentos{suffix}. Pueden faltar fuentes relevantes."
+                else "Búsqueda parcial: no se pudo completar la consulta de documentos. Pueden faltar fuentes relevantes."
             )
         return ChatRisk(kind="retrieval_degraded", detail=detail)
 
