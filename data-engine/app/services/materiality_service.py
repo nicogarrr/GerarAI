@@ -280,6 +280,21 @@ def mentions_company(text: str, company: Company | None) -> bool:
     ticker = (company.ticker or "").strip().lower()
     if ticker and re.search(rf"(?<![a-z0-9]){re.escape(ticker)}(?![a-z0-9])", folded):
         return True
+    # Alias verificados (marca/producto): la prensa cita «AST SpaceMobile»,
+    # «iPhones» o «Google» sin ticker ni nombre legal. _cites_company ya los
+    # aceptaba como cita y este filtro los vetaba despues, asi que noticias
+    # materiales guardadas salian en el Cerebro como «sin noticias
+    # materiales» (gate 2026-12-21, tras #10876). Plural incluido: el
+    # producto en plural cita a la empresa igual que en singular.
+    # Import perezoso para no crear ciclo con el carril de noticias.
+    from app.services.ticker_news_lane import _verified_aliases
+
+    for alias in _verified_aliases(company):
+        folded_alias = _fold(alias)
+        if folded_alias and re.search(
+            rf"(?<![a-z0-9]){re.escape(folded_alias)}(?:s|es)?(?![a-z0-9])", folded
+        ):
+            return True
     for token in re.findall(r"[a-z0-9]+", _fold(company.name or "")):
         if len(token) >= 3 and token not in _NAME_NOISE:
             if re.search(rf"(?<![a-z0-9]){re.escape(token)}", folded):
