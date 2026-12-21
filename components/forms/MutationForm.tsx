@@ -21,6 +21,8 @@ export function MutationForm({
   resetOnSuccess = false,
   preserveInputsOnError = false,
   showSuccessInline = false,
+  onChangeCapture,
+  onResetCapture,
   onSubmit,
   ...props
 }: MutationFormProps) {
@@ -29,6 +31,7 @@ export function MutationForm({
   const resolvedSuccessMessage = successMessage ?? t('auth.fields.defaultSuccess');
   const formRef = useRef<HTMLFormElement>(null);
   const lastAttempt = useRef<symbol | null>(null);
+  const draftRevision = useRef(0);
   const submissionInFlight = useRef(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +45,7 @@ export function MutationForm({
     // the pending render. Claim the operation synchronously, including retries.
     if (preserveInputsOnError) submissionInFlight.current = true;
     const attempt = Symbol();
+    const submittedRevision = draftRevision.current;
     lastAttempt.current = attempt;
     setError(null);
     setSuccess(null);
@@ -78,8 +82,13 @@ export function MutationForm({
         // submit validates the result and owns the success toast.
         showErrorToast(err, {
           onRetry: async () => {
-            // A retry belongs to its failed attempt, not the latest draft.
-            if (lastAttempt.current === attempt) await submit(formData);
+            // A retry can replay only its own unedited draft.
+            if (lastAttempt.current !== attempt) return;
+            if (preserveInputsOnError && draftRevision.current !== submittedRevision) {
+              setError(t('auth.fields.retryEditedDraft'));
+              return;
+            }
+            await submit(formData);
           },
         });
       }
@@ -103,6 +112,14 @@ export function MutationForm({
 
   return (
     <form {...props} action={submit}
+      onChangeCapture={preserveInputsOnError ? (event) => {
+        draftRevision.current += 1;
+        onChangeCapture?.(event);
+      } : onChangeCapture}
+      onResetCapture={preserveInputsOnError ? (event) => {
+        draftRevision.current += 1;
+        onResetCapture?.(event);
+      } : onResetCapture}
       onSubmit={preserveInputsOnError ? submitPreservingInputs : onSubmit} aria-busy={isPending} ref={formRef}>
       {isPending ? (
         <span aria-live="polite" role="status" className="sr-only">

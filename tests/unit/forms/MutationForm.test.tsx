@@ -6,6 +6,8 @@ vi.mock('sonner', () => ({ toast: { success: m.success, error: m.error } }));
 vi.mock('@/lib/toast', () => ({ showErrorToast: m.showError }));
 
 import { MutationForm } from '@/components/forms/MutationForm';
+import { JournalFilingSelect } from '@/components/research/JournalFilingSelect';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 function renderForm(action: (formData: FormData) => Promise<unknown>) {
     render(
@@ -142,6 +144,48 @@ describe('MutationForm con resultado tipado (carril B)', () => {
         await act(retry);
         expect(action).toHaveBeenCalledTimes(2);
     });
+
+    it.each([['es', 'Motivo'], ['en', 'Documento']] as const)(
+        'leaves an edited %s diary draft untouched when a prior retry is clicked', async (locale, editedField) => {
+            const action = vi.fn(async (_data: FormData) => ({ ok: true }))
+                .mockRejectedValueOnce(new Error('fetch failed'));
+            render(
+                <LocaleProvider locale={locale}>
+                    <MutationForm action={action} preserveInputsOnError resetOnSuccess successMessage="Guardado">
+                        <label>Motivo<textarea name="rationale" defaultValue="Anterior" /></label>
+                        <JournalFilingSelect label="Documento" noneLabel="Sin fuente" sourceLabel="Fuente" selectClass=""
+                            options={[{ id: 1, label: 'Documento 1', url: 'https://example.com/one' },
+                                { id: 2, label: 'Documento 2', url: 'https://example.com/two' }]} />
+                        <button type="submit" name="intent" value="record">Guardar</button>
+                    </MutationForm>
+                </LocaleProvider>,
+            );
+            const button = screen.getByRole('button', { name: 'Guardar' });
+            const rationale = screen.getByRole('textbox', { name: 'Motivo' });
+            const filing = screen.getByRole('combobox', { name: 'Documento' });
+            fireEvent.change(filing, { target: { value: '1' } });
+            fireEvent.click(button);
+            await screen.findByRole('alert');
+            const retry: () => Promise<void> = m.showError.mock.calls[0][1].onRetry;
+            if (editedField === 'Motivo') fireEvent.change(rationale, { target: { value: 'Nuevo' } });
+            if (editedField === 'Documento') fireEvent.change(filing, { target: { value: '2' } });
+            await act(retry);
+            expect(action).toHaveBeenCalledOnce();
+            expect(rationale).toHaveValue(editedField === 'Motivo' ? 'Nuevo' : 'Anterior');
+            expect(filing).toHaveValue(editedField === 'Documento' ? '2' : '1');
+            expect(screen.getByRole('link')).toHaveAttribute('href', editedField === 'Documento'
+                ? 'https://example.com/two' : 'https://example.com/one');
+            expect(screen.getByRole('alert')).toHaveTextContent(locale === 'es'
+                ? 'El borrador cambió. Revisa los cambios y vuelve a guardar desde el formulario.'
+                : 'The draft changed. Review your changes and save again from the form.');
+            fireEvent.click(button);
+            await waitFor(() => expect(m.success).toHaveBeenCalledOnce());
+            expect(Object.fromEntries(action.mock.calls[1][0])).toEqual({ rationale: editedField === 'Motivo' ? 'Nuevo' : 'Anterior',
+                filing_alert_id: editedField === 'Documento' ? '2' : '1', intent: 'record' });
+            expect(filing).toHaveValue('');
+            expect(screen.queryByRole('link')).not.toBeInTheDocument();
+        },
+    );
 
     it('does not retry after leaving the form', async () => {
         const action = vi.fn(async (_data: FormData) => ({ ok: true }))
