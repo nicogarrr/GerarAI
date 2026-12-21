@@ -6,9 +6,17 @@ import {
     LazyDcaWatchCardToggle as DcaWatchCardToggle,
 } from '@/components/watchlist/LazyDcaControls';
 import type { DcaSignalItem } from '@/lib/dca/types';
+import { dcaMissingBadge } from '@/lib/dca/format';
 import { useT } from '@/lib/i18n/client';
 
 const PAGE_SIZE = 5;
+
+function MissingDcaHistory({ item }: { item: DcaSignalItem }) {
+    const t = useT();
+    const missing = dcaMissingBadge(item, t);
+    const color = missing.tone === 'error' ? 'text-red-300' : 'text-gray-400';
+    return <span className={`text-xs ${color}`} title={missing.title}>{missing.text}</span>;
+}
 
 /** Ajustes acotados, incluidos los valores que solo están en cartera. Sin duplicar el veredicto. */
 export default function DcaAlertSettingsList({ items }: { items: DcaSignalItem[] }) {
@@ -42,7 +50,7 @@ export default function DcaAlertSettingsList({ items }: { items: DcaSignalItem[]
                         <div className="flex flex-wrap items-center gap-1.5">
                             {item.in_watchlist ? <span className="rounded border border-gray-600 px-1.5 text-xs text-gray-300">watchlist</span> : null}
                             {item.in_portfolio ? <span className="rounded border border-teal-800 px-1.5 text-xs text-teal-300">{t('watchlist.dca.list.inPortfolio')}</span> : null}
-                            {item.state ? <DcaHitRatesPopover symbol={item.symbol} /> : <span className="text-xs text-gray-400">{t('watchlist.dca.list.notEvaluated')}</span>}
+                            {item.state ? <DcaHitRatesPopover symbol={item.symbol} /> : <MissingDcaHistory item={item} />}
                             {item.state ? <DcaWatchCardToggle symbol={item.symbol} /> : null}
                         </div>
                     </li>
