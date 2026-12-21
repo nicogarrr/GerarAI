@@ -67,6 +67,7 @@ export async function commitBrokerImport(
                 result?.success !== true
                 || !Number.isSafeInteger(result.imported_count) || result.imported_count < 0
                 || !Number.isSafeInteger(result.duplicates_skipped) || result.duplicates_skipped < 0
+                || result.imported_count + result.duplicates_skipped !== chunks[i].length
             ) {
                 throw new Error('No se pudo confirmar el resultado del lote. Revisa las operaciones antes de reintentar.');
             }

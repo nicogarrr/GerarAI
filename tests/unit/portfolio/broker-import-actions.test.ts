@@ -35,6 +35,8 @@ describe('commitBrokerImport: respuesta de API frente al resultado entre lotes',
         ['duplicadas nulas', { ...reply, duplicates_skipped: null }],
         ['conteo negativo', { ...reply, duplicates_skipped: -1 }],
         ['conteo fraccionario', { ...reply, imported_count: 0.5 }],
+        ['recuento inferior al lote', { ...reply, duplicates_skipped: 0 }],
+        ['recuento superior al lote', { ...reply, imported_count: 1, duplicates_skipped: 1 }],
         ['respuesta fallida', { ...reply, success: false }],
     ])('no comunica éxito con %s', async (_, result) => {
         request.mockResolvedValueOnce(result);
