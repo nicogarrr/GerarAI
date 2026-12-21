@@ -18,13 +18,19 @@ test.describe('ejemplo público de investigación', () => {
             await expect(page).toHaveURL(/\/ejemplo$/);
             await expect(page.getByRole('heading', { name: 'Microsoft Corporation', level: 1 })).toBeVisible();
             const figures = page.locator('[data-demo-figure]');
-            await expect(figures).toHaveCount(7);
-            await expect(figures.locator('a[href^="https://www.sec.gov/"]')).toHaveCount(7);
+            await expect(figures).toHaveCount(9);
+            await expect(figures.locator('a[href^="https://www.sec.gov/"]')).toHaveCount(9);
             await expect(figures.filter({ hasText: 'Efectivo neto de actividades operativas' })).toHaveCount(1);
             await expect(figures.first()).toContainText('29 de julio de 2026');
-            await expect(figures.last()).toContainText('22 de octubre de 2026');
-            await expect(page.locator('[data-demo-unavailable]')).toHaveCount(3);
+            await expect(page.locator('[data-demo-figure="dilutedShares"] a[href^="https://www.sec.gov/"]')).toHaveCount(1);
+            await expect(page.locator('[data-demo-figure="shares"]')).toContainText('22 de octubre de 2026');
             expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+            const limitations = page.getByRole('button', { name: /Lo que este ejemplo no muestra/i });
+            await expect(limitations).toHaveAttribute('aria-expanded', 'false');
+            await limitations.click();
+            const dialog = page.getByRole('dialog', { name: /Lo que este ejemplo no muestra/i });
+            await expect(dialog).toBeVisible();
+            await expect(dialog.locator('[data-demo-unavailable]')).toHaveCount(3);
         });
     }
 });
