@@ -242,6 +242,19 @@ describe('AlertsList: menu de fila con teclado (patron APG)', () => {
         expect(document.activeElement).toBe(trigger);
     });
 
+    it('devuelve el foco al botón de opciones antes de pedir confirmación de borrado', () => {
+        const actions = setup([mk('a1', 'SAN')]);
+        const trigger = screen.getByRole('button', { name: /Opciones|Acciones|menu/i });
+        let focusAtDelete: Element | null = null;
+        actions.onDelete.mockImplementation(() => { focusAtDelete = document.activeElement; });
+        fireEvent.click(trigger);
+        const item = screen.getByRole('menuitem', { name: /Eliminar/ });
+        item.focus();
+        fireEvent.click(item);
+        expect(focusAtDelete).toBe(trigger);
+        expect(screen.queryByRole('menu')).toBeNull();
+    });
+
     it('búsqueda, filtro y despliegue viven en la URL y sobreviven a recargar', () => {
         window.history.replaceState(null, '', '/alerts?q=ASTS&filter=fired&groups=group%3AASTS&open=a2');
         setup([

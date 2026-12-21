@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Inbox } from 'lucide-react';
@@ -118,6 +119,33 @@ describe('EmptyState', () => {
 });
 
 describe('ConfirmDialog', () => {
+    it.each([false, true])('restaura el foco al cancelar (disparador desmontado: %s)', async (unmountTrigger) => {
+        const onConfirm = vi.fn();
+        function Fixture() {
+            const [open, setOpen] = useState(false);
+            const [showTrigger, setShowTrigger] = useState(true);
+            return (
+                <main id="content" tabIndex={-1}>
+                    {showTrigger && <button onClick={() => {
+                        setOpen(true);
+                        if (unmountTrigger) setShowTrigger(false);
+                    }}>Abrir confirmación</button>}
+                    <ConfirmDialog open={open} onOpenChange={setOpen} title="Eliminar posición"
+                        description="Esta acción no se puede deshacer" onConfirm={onConfirm} />
+                </main>
+            );
+        }
+        render(<Fixture />);
+        const trigger = screen.getByRole('button', { name: 'Abrir confirmación' });
+        trigger.focus();
+        fireEvent.click(trigger);
+        const cancel = screen.getByRole('button', { name: 'Cancelar' });
+        expect(cancel).toHaveFocus();
+        fireEvent.click(cancel);
+        await waitFor(() => expect(unmountTrigger ? screen.getByRole('main') : trigger).toHaveFocus());
+        expect(onConfirm).not.toHaveBeenCalled();
+    });
+
     it('confirmar ejecuta la acción y cierra; cancelar solo cierra', () => {
         const onConfirm = vi.fn();
         const onOpenChange = vi.fn();
