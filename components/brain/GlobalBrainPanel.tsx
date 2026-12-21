@@ -863,15 +863,13 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                             copied={copied === i}
                             copyFailed={copyFailed === i}
                             sourceRefs={sourceIndex.byMessage[i]}
+                            sources={sourceIndex.entriesByMessage[i]}
+                            sourceIds={sourceIndex.idsByMessage[i]}
                             onCopy={copyMessage}
                             onPanelAction={handlePanelAction}
                             onNavigate={closePanel}
                         />
                     ))}
-                    {/* Una sola sección de fuentes por conversación, al final
-                        del historial y deduplicada (antes salía una por
-                        respuesta). Sin citas no se pinta nada. */}
-                    <BrainSources citations={sourceIndex.entries} entryIds={sourceIndex.ids} ariaLabel={t('brain.sources.conversationAria')} />
                     {retryQuestion && !loading && !timedOut && !availabilityBlocksSend && (
                         <div className="flex justify-start">
                             <Button type="button" onClick={handleRetry} className="min-h-11">
@@ -1134,18 +1132,19 @@ function BrainAnswerMeta({ message: m, onPanelAction, onNavigate }: {
 
 type SourceRef = { id: string; label: string; number: number };
 function conversationCitations(messages: BrainMessage[], prefix: string) {
-    const indices = new Map<string, number>();
-    const entries: PortfolioChatCitation[] = [];
-    const ids: string[] = [];
-    const byMessage = messages.map((message): SourceRef[] | undefined => {
-        if (message.role !== 'assistant') return;
+    // Fuentes POR RESPUESTA, deduplicadas y numeradas desde 1 en cada una.
+    // Antes se acumulaban en toda la conversación: la segunda respuesta
+    // citaba [7][8][9] y «Fuentes (9)» repetía las 6 de la primera
+    // (capturas 2026-12-21).
+    const entriesByMessage: (PortfolioChatCitation[] | undefined)[] = [];
+    const idsByMessage: (string[] | undefined)[] = [];
+    const byMessage = messages.map((message, messageIndex): SourceRef[] | undefined => {
+        if (message.role !== 'assistant') return undefined;
+        const indices = new Map<string, number>();
+        const entries: PortfolioChatCitation[] = [];
+        const ids: string[] = [];
         const refs = new Map<string, SourceRef>();
         for (const citation of sanitizePortfolioChatCitations(message.citations)) {
-            // Una fuente es un documento, no cada fragmento citado de el: el
-            // mismo documento (misma URL sin parametros de fragmento y mismo
-            // titulo) citado por 22 chunks salia 22 veces en «Fuentes». Sin
-            // URL manda el tipo de localizador + titulo; documentos distintos
-            // con el mismo titulo pero URL distinta siguen siendo dos.
             const locator = citation.locator;
             const stable = locator && !/:(?:null|undefined|none)?$/i.test(locator);
             const documentKey = citation.document.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -1155,15 +1154,17 @@ function conversationCitations(messages: BrainMessage[], prefix: string) {
             if (index === undefined) {
                 index = entries.length;
                 entries.push(citation);
-                ids.push(`${prefix}-source-${index + 1}`);
+                ids.push(`${prefix}-m${messageIndex}-source-${index + 1}`);
                 if (key) indices.set(key, index);
             }
             const id = ids[index];
             refs.set(id, { id, label: citation.document, number: index + 1 });
         }
+        entriesByMessage[messageIndex] = entries.length ? entries : undefined;
+        idsByMessage[messageIndex] = ids.length ? ids : undefined;
         return refs.size ? [...refs.values()] : undefined;
     });
-    return { byMessage, entries, ids };
+    return { byMessage, entriesByMessage, idsByMessage };
 }
 
 function hasVisibleAssistantReply(message: BrainMessage): boolean {
@@ -1177,12 +1178,14 @@ function hasVisibleAssistantReply(message: BrainMessage): boolean {
  * el markdown de TODAS las respuestas (30 mensajes ≈ 95 ms por tecla en el
  * banco). Ahora solo se repinta el mensaje que cambia (p. ej. «Copiado»).
  */
-const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index: i, copied, copyFailed, sourceRefs, onCopy, onPanelAction, onNavigate }: {
+const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index: i, copied, copyFailed, sourceRefs, sources, sourceIds, onCopy, onPanelAction, onNavigate }: {
     message: BrainMessage;
     index: number;
     copied: boolean;
     copyFailed: boolean;
     sourceRefs?: SourceRef[];
+    sources?: PortfolioChatCitation[];
+    sourceIds?: string[];
     onCopy: (index: number, content: string) => Promise<void>;
     onPanelAction: (action: PanelActionId) => void;
     onNavigate?: () => void;
@@ -1235,6 +1238,9 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
                                 ))}
                             </ul>
                         </nav>
+                    ) : null}
+                    {m.role === 'assistant' && sources ? (
+                        <BrainSources citations={sources} entryIds={sourceIds} />
                     ) : null}
                     {m.role === 'assistant' && !m.guide && !m.library && !m.failed && i > 0 && !sourceRefs ? (
                         <p className="mt-2 text-sm text-slate-400">{t('brain.guide.noSources')}</p>
