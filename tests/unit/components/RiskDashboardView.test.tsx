@@ -33,6 +33,30 @@ const base = {
     ],
 };
 
+describe('RiskDashboardView: divisa base no declarada', () => {
+    it.each(['', undefined, 'unknown'])('no inventa euros para importes sin divisa base (%s)', (currency) => {
+        render(<RiskDashboardView initialDashboard={{
+            ...base,
+            base_currency: currency,
+            cash: { '': 183 },
+            cash_native: { USD: 90 },
+            cash_assets_base: 173,
+            margin_debt_base: 139,
+            gross_exposure_pct_net: 1.1,
+            debt_pct_net: 0.1,
+            margin: { debt: 139 },
+            scenarios: [{ shock_pct: -0.2, net_after: 728, net_change_pct: -0.1 }],
+        }} />);
+        const scenarios = screen.getByTestId('risk-net-scenarios');
+        expect(scenarios).not.toHaveTextContent(/728|€/);
+        expect(scenarios).toHaveTextContent(/N\/D/);
+        const row = screen.getByRole('row', { name: /ASTS/i });
+        expect(row).not.toHaveTextContent(/2[.\s]?500|€/);
+        expect(row).toHaveTextContent(/N\/D/);
+        expect(screen.getByText(/90.*US\$/)).toBeInTheDocument();
+    });
+});
+
 describe('RiskDashboardView: valoración en suspenso', () => {
     it('etiqueta y estado en es-ES, con ticker, motivo y fecha', () => {
         render(<RiskDashboardView initialDashboard={{
