@@ -44,6 +44,16 @@ describe('Memo pager section navigation', () => {
         expect(screen.getByTestId('memo-body')).toHaveTextContent('Contenido tres');
         expect(screen.queryByText('Contenido uno')).not.toBeInTheDocument();
     });
+    it('returns keyboard focus to the section selector when advancing from the footer', () => {
+        render(<ThesisMarkdownPager pages={pages} />);
+        fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } });
+        const footerNext = screen.getByRole('button', { name: 'Siguiente' });
+        footerNext.focus();
+        fireEvent.click(footerNext);
+        expect(footerNext).toBeDisabled();
+        expect(screen.getByRole('combobox')).toHaveFocus();
+        expect(screen.getByRole('status')).toHaveTextContent('Tercera — 3/3');
+    });
     it('scrolls only if the memo header is above the viewport', () => {
         const bounds = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: -20 } as DOMRect);
         const scroll = vi.fn();
