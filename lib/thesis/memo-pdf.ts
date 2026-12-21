@@ -790,10 +790,13 @@ function renderCover(
     const incomplete = meta.completeness !== undefined && !meta.completeness.complete;
     const unreadable = readability !== null && !readability.ok;
     const review = coverReview(meta);
+    const draftLabel = en ? 'Draft' : 'Borrador';
+    const status = meta.draft && meta.status?.trim().toLowerCase() === draftLabel.toLowerCase()
+      ? null : meta.status;
     const chips = [
       incomplete ? (en ? 'Incomplete report' : 'Informe incompleto') : null,
-      meta.draft ? (en ? 'Draft' : 'Borrador') : review ? null : meta.rating,
-      meta.status,
+      meta.draft ? draftLabel : review ? null : meta.rating,
+      status,
       `${en ? 'Version' : 'Versión'} ${meta.version}`,
       fmtDate(meta.generated_at, locale),
       unreadable ? (en ? 'Readability not verified' : 'Legibilidad no verificada') : null,

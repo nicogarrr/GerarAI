@@ -42,11 +42,14 @@ describe('printable thesis does not bypass current valuation gate', () => {
   // suelto). Caja atómica inline-flex min-h-11 items-center (patrón aceptado).
   expect(screen.getByRole('link', { name: 'Ficha de AAPL' })).toHaveClass('inline-flex', 'min-h-11', 'items-center');
  });
- it('withholds provisional free text even when the current model is publishable', async () => {
+ it('keeps an insufficient-data thesis out of the published reader even if the model is publishable', async () => {
   setup(true, 'insufficient_data');
   render(await ThesisReadingPage({ params: Promise.resolve({ ticker: 'AAPL' }) }));
-  expect(screen.queryByText(/65,1/)).not.toBeInTheDocument();
-  expect(screen.getByRole('note')).toHaveTextContent('no está publicada');
+  expect(screen.getByRole('heading', { name: 'Aún no hay ninguna tesis publicada de AAPL.' })).toBeInTheDocument();
+  expect(screen.getByText(/La v11 está en estado «datos insuficientes»/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Revisar la v11 en la ficha' })).toHaveAttribute('href', '/research/AAPL?view=thesis');
+  expect(screen.queryByText(/65,1|119,92/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: /^(PDF|Markdown)$/ })).not.toBeInTheDocument();
  });
  it('keeps published source text when model is publishable', async () => {
   setup(true);
@@ -61,7 +64,7 @@ it('optional exact page SSR fixture for visual inspection', async () => {
 });
 
 
-it.each(['published', 'superseded', 'insufficient_data'])('keeps the isolated ASTS appendix visible for archived %s text', async (status) => {
+it.each(['published', 'superseded'])('keeps the isolated ASTS appendix visible for archived %s text', async (status) => {
  setup(false, status);
  const page = await ThesisReadingPage({ params: Promise.resolve({ ticker: 'ASTS' }) });
  if (process.env.ASTS_READING_VISUAL_OUT && status === 'superseded') writeFileSync(process.env.ASTS_READING_VISUAL_OUT, renderToStaticMarkup(page));
@@ -74,6 +77,17 @@ it.each(['published', 'superseded', 'insufficient_data'])('keeps the isolated AS
  expect(screen.getByRole('button', { name: 'Regenerar tesis' })).toBeInTheDocument();
 });
 
+
+it('keeps the isolated ASTS appendix visible without a published thesis', async () => {
+ setup(false, 'insufficient_data');
+ render(await ThesisReadingPage({ params: Promise.resolve({ ticker: 'ASTS' }) }));
+ expect(screen.getByTestId('asts-bank-supplement')).toBeInTheDocument();
+ expect(screen.getByRole('heading', { name: 'Aún no hay ninguna tesis publicada de ASTS.' })).toBeInTheDocument();
+ expect(screen.getByText(/La v11 está en estado «datos insuficientes»/)).toBeInTheDocument();
+ expect(screen.getByRole('link', { name: 'Revisar la v11 en la ficha' })).toHaveAttribute('href', '/research/ASTS?view=thesis');
+ expect(screen.queryByText(/65,1|119,92/)).not.toBeInTheDocument();
+ expect(screen.queryByRole('link', { name: /^(PDF|Markdown)$/ })).not.toBeInTheDocument();
+});
 
 it('does not show the ASTS appendix when the company is missing even with a stored archive', async () => {
  setup(false, 'superseded');
