@@ -14,6 +14,7 @@ sigue exigiendo aprobación humana.
 
 from __future__ import annotations
 
+from app.services.expert_team.agents import AgentRole, agent_roster, roles_for
 from app.services.expert_team.coordinator import ExpertTeam
 from app.services.expert_team.experts import ExpertSpec, Reasoner
 from app.services.expert_team.ledger import EvidenceLedger
@@ -38,6 +39,7 @@ def expert_team_enabled() -> bool:
 
 
 __all__ = [
+    "AgentRole",
     "Claim",
     "Evidence",
     "EvidenceLedger",
@@ -49,7 +51,9 @@ __all__ = [
     "TeamResult",
     "ToolOutput",
     "ToolSpec",
+    "agent_roster",
     "build_tools",
     "default_experts",
     "expert_team_enabled",
+    "roles_for",
 ]
