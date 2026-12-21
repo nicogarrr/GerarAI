@@ -392,6 +392,32 @@ def test_build_tax_summary_rows_passes_base_amounts_and_currency(db: Session):
     assert row["currency"] == "EUR"
 
 
+def test_tax_holdings_no_exporta_coste_desconocido_pero_conserva_plusvalia_cero(db: Session):
+    from app.models.entities import Position
+    from app.services.tax_report_service import build_tax_summary_rows
+
+    for ticker, quantity, market, cost in (
+        ("ZERO_COST", "10", "1500", "0"),
+        ("NEG_COST", "10", "1500", "-200"),
+        ("NO_COST", "10", "1500", None),
+        ("FLAT", "10", "1250", "1250"),
+        ("SHORT", "-10", "-1200", "-1000"),
+    ):
+        company = _company(db, ticker)
+        db.add(Position(company_id=company.id, quantity=Decimal(quantity),
+                        market_value_base=Decimal(market),
+                        cost_basis_base=Decimal(cost) if cost is not None else None,
+                        unrealized_pnl_base=Decimal("999"), currency="EUR", base_currency="EUR"))
+    db.commit()
+    rows = {row["ticker"]: row for row in build_tax_summary_rows(db)}
+    for ticker in ("ZERO_COST", "NEG_COST", "NO_COST"):
+        assert rows[ticker]["cost_basis"] is None
+        assert rows[ticker]["unrealized_pnl"] is None
+        assert rows[ticker]["market_value"] == 1500
+    assert rows["FLAT"]["unrealized_pnl"] == 0.0
+    assert rows["SHORT"]["unrealized_pnl"] == -200.0
+
+
 def test_get_report_is_read_only_without_persisted_report(db):
     """GET path: calcula en memoria y NO escribe (ni TaxReport ni Portfolio)."""
     from sqlalchemy import func, select

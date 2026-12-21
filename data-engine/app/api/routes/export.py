@@ -48,6 +48,7 @@ from app.services.spreadsheet_export import (
     SpreadsheetTooLarge,
     build_csv_zip,
     build_xlsx,
+    fiscal_export_currency,
 )
 from app.services.tax_report_service import (
     TaxReportService,
@@ -261,8 +262,11 @@ def export_year(
     tax_error = None
     tax_report = db.scalar(select(TaxReport).where(TaxReport.fiscal_year == year))
     if tax_report is not None:
+        summary = sanitize_summary_over_sells(tax_report.summary, tax_report.realized)
+        if fiscal_export_currency(summary) == "N/D" and tax_report.base_currency:
+            summary["base_currency"] = tax_report.base_currency
         tax = {
-            "summary": sanitize_summary_over_sells(tax_report.summary, tax_report.realized),
+            "summary": summary,
             "dividends": tax_report.dividends,
             "realized": sanitize_realized_over_sells(tax_report.realized),
             "misc": tax_report.misc,
@@ -510,6 +514,12 @@ def export_year(
         ]])
     else:
         summary = tax_block.get("summary") if isinstance(tax_block.get("summary"), dict) else {}
+        fiscal_currency = fiscal_export_currency(summary)
+        # Los bloques conservan la divisa nativa de la fila en value3; esta
+        # fila identifica sin ambigüedad la unidad de sus columnas *_base.
+        writer.writerow([_csv_cell(c) for c in [
+            "tax_summary", year, "", "base_currency", fiscal_currency, "", "", "",
+        ]])
         for key in ("total_dividends_base", "total_withholding_base",
                     "total_realized_gain_base", "total_blocked_loss_base",
                     "net_taxable_base", "method", "fiscal_disclaimer"):
@@ -517,7 +527,7 @@ def export_year(
                 writer.writerow([_csv_cell(c) for c in [
                     "tax_summary", year, "", key,
                     summary.get(key) if summary.get(key) is not None else "N/D",
-                    base_currency, "", "",
+                    fiscal_currency, "", "",
                 ]])
         for row in tax_block.get("dividends") or []:
             if isinstance(row, dict):

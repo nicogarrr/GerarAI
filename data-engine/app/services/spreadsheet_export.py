@@ -259,10 +259,16 @@ def _tesis_sheet(payload: dict) -> Sheet:
     return sheet
 
 
+def fiscal_export_currency(summary: dict) -> str:
+    """Divisa de los importes fiscales, que no es la base de la cartera."""
+    currency = summary.get("base_currency")
+    return currency.strip() if isinstance(currency, str) and currency.strip() else "N/D"
+
+
 def _fiscal_sheet(payload: dict, warnings: list[str]) -> Sheet:
-    base = str(payload.get("base_currency") or "EUR")
     tax: dict[str, Any] = payload["tax"] if isinstance(payload.get("tax"), dict) else {}
     summary: dict[str, Any] = tax["summary"] if isinstance(tax.get("summary"), dict) else {}
+    base = fiscal_export_currency(summary)
     sheet = Sheet(
         name="Fiscalidad",
         widths=[16, 10, 18, 18, 18, 18, 18, 18, 18, 18, 10, 42],
@@ -356,8 +362,14 @@ def _fiscal_sheet(payload: dict, warnings: list[str]) -> Sheet:
             notes.append("Coste desconocido: resultado N/D")
         if row.get("missing_fx"):
             notes.append("Sin tipo de cambio: importes en base N/D")
-        if row.get("wash_sale_window_open"):
-            notes.append("Ventana regla dos meses abierta")
+        window_open = row.get("wash_sale_window_open")
+        if row.get("wash_sale_pending_classification") or not isinstance(window_open, bool):
+            notes.append("Ventana de recompra: N/D")
+        elif window_open:
+            notes.append({
+                "es-irpf-2m": "Ventana regla dos meses abierta",
+                "es-irpf-1y": "Ventana regla un año abierta",
+            }.get(row.get("wash_sale_rule"), "Ventana de recompra abierta; plazo: N/D"))
         realized_rows.append([
             _text(row.get("ticker")), _text(row.get("currency")),
             None, None, None, None,

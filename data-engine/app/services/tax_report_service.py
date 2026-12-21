@@ -2269,14 +2269,16 @@ def build_tax_summary_rows(db: Session, fiscal_year: int | None = None) -> list[
         # el coste mostrados cuando ambos existen.
         canonical = position_base_value(position)
         held = bool(position.valuation_hold_reason)
-        if held or company.id in quote_missing or canonical is None:
+        # Una posición larga con coste no positivo no tiene una base fiable.
+        # La tabla ya la muestra como N/D; la descarga recibe estas mismas
+        # filas, por lo que no debe exportar el cero ni una plusvalía derivada.
+        cost = position.cost_basis_base
+        if cost is not None and position.quantity > 0 and cost <= 0:
+            cost = None
+        if cost is None or held or company.id in quote_missing or canonical is None:
             pnl = None
-        elif position.cost_basis_base is not None:
-            pnl = float(canonical) - float(position.cost_basis_base)
-        elif position.unrealized_pnl_base is not None:
-            pnl = float(position.unrealized_pnl_base)
         else:
-            pnl = None
+            pnl = float(canonical) - float(cost)
         # F240: las claves son las que lista /taxes (cost_basis, market_value,
         # unrealized_pnl, currency) - antes se devolvian cost_basis_base y
         # unrealized_pnl_base y toda la fila salia «-». None es «sin dato»
@@ -2285,11 +2287,7 @@ def build_tax_summary_rows(db: Session, fiscal_year: int | None = None) -> list[
             {
                 "ticker": company.ticker,
                 "quantity": float(position.quantity),
-                "cost_basis": (
-                    float(position.cost_basis_base)
-                    if position.cost_basis_base is not None
-                    else None
-                ),
+                "cost_basis": float(cost) if cost is not None else None,
                 "market_value": float(canonical) if canonical is not None else None,
                 "unrealized_pnl": pnl,
                 "currency": position.base_currency,
