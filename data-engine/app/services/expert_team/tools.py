@@ -462,6 +462,9 @@ def build_tools(db: Session, *, today: date | None = None) -> dict[str, ToolSpec
                 "source": str(row.get("title") or "Biblioteca")[:180],
                 "url": f"/knowledge?document={doc_id}",
             }
+            chunk_index = row.get("chunk_index")
+            if chunk_id > 0 and type(chunk_index) is int and chunk_index >= 0:
+                source.update({"library_document_id": str(doc_id), "library_chunk_id": str(chunk_id), "library_chunk_index": str(chunk_index)})
             if row.get("year"):
                 source["date"] = str(row["year"])
             if type(row.get("page_number")) is int and row["page_number"] > 0:

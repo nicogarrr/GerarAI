@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     citationKindLabel, citationKindLabelFor, isInternalSourcePath, toChatCitations,
-    toPortfolioChatCitations, type ChatSource,
+    toPortfolioChatCitations, sanitizePortfolioChatCitations, type ChatSource,
 } from '@/lib/chat/citations';
 import { asView, canonicalViewUrl, legacyResearchRedirect, viewAnchor } from '@/lib/research/research-views';
 import { createTranslator } from '@/lib/i18n/translate';
@@ -43,6 +43,20 @@ describe('toChatCitations', () => {
 });
 
 describe('toPortfolioChatCitations', () => {
+    it('conserva el localizador del experto y el fragmento SQL al validar la respuesta', () => {
+        const source = {
+            type: 'expert_evidence', id: 'ev-2', title: 'Biblioteca', table: 'knowledge_chunks',
+            url: '/knowledge?document=5', row_id: '13', library_document_id: '5',
+            library_chunk_id: '13', library_chunk_index: '0',
+        };
+        const citations = sanitizePortfolioChatCitations(toPortfolioChatCitations([source]));
+        expect(citations[0]).toMatchObject({
+            locator: 'expert_evidence:ev-2',
+            library_passage: { knowledge_document_id: 5, chunk_id: 13, chunk_index: 0 },
+        });
+        expect(toPortfolioChatCitations([{ ...source, row_id: '999' }])[0]?.library_passage).toBeUndefined();
+        expect(toPortfolioChatCitations([{ ...source, retrieval_origin: 'graph' }])[0]?.library_passage).toBeUndefined();
+    });
     it('deduplica por tipo:id', () => {
         const out = toPortfolioChatCitations([
             { type: 'position', id: 2, title: 'Posición SAN' },

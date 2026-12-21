@@ -118,3 +118,13 @@ describe('BrainSources: el índice de Biblioteca no equivale al número de pági
         expect(screen.queryByText(/Chunk/)).toBeNull();
     });
 });
+
+it('opens the exact SQL passage cited by the Biblioteca expert', () => {
+    view(toPortfolioChatCitations([{
+        type: 'expert_evidence', id: 'ev-5', title: 'Biblioteca', table: 'knowledge_chunks',
+        url: '/knowledge?document=21', library_document_id: '21',
+        row_id: '7', library_chunk_id: '7', library_chunk_index: '0',
+    }]));
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/knowledge?document=21&chunk=7&index=0#chunk-7');
+    expect(screen.getByRole('link')).toHaveTextContent('Fragmento 1');
+});

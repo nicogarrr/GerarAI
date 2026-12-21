@@ -7,6 +7,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.models.entities import Base, Company, KnowledgeChunk, KnowledgeDocument
+from app.services.expert_team.chat import render
 from app.services.expert_team.coordinator import ExpertTeam
 from app.services.expert_team.models import RunContext
 from app.services.expert_team.roster import default_experts
@@ -63,6 +64,12 @@ def test_library_reads_only_current_tenant_documents_and_cites_the_exact_source(
         assert "original privado" in excerpts[0]["data"]["excerpt"]
         assert result.sources[0]["url"] == f"/knowledge?document={doc_id}"
         assert result.sources[0]["source"] == "original privado"
+        citation = render(result, "es").model_dump(mode="json")["sources"][0]
+        assert citation["id"].startswith("ev-")
+        assert citation["library_document_id"] == str(doc_id)
+        assert citation["row_id"] == citation["library_chunk_id"]
+        assert citation["library_chunk_index"] == "0"
+
 
         lookup = tools["library_document_excerpts"].fn
         assert not lookup(RunContext(tenant_id=2, ticker="ASTS", question=QUESTION, mode="chat"))
