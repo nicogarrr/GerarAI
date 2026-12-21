@@ -410,7 +410,9 @@ class TestCandidatasPublicas:
         assert filas["hmp04_erc_filtro12m"]["estado"] == "ok"
         assert filas["hmp09_erc_filtro12m_vol10"]["estado"] == "ok"
         assert filas["benchmark_spy_vol10"]["estado"] == "ok"
-        assert res["contador_total"] == 3
+        # 86 + 213 declaradas por los autores + 1 benchmark: desde #10862
+        # las previas entran en el contador del DSR (fuera inflaban el DSR).
+        assert res["contador_total"] == 300
         assert filas["hmp04_erc_filtro12m"]["delta_sharpe_vs_benchmark"] is not None
 
     def _primer_dia_invertido(self, fechas, min_hist, b):
@@ -534,7 +536,11 @@ class TestDeclaracionesA2:
         assert c.AVISO_SUPERVIVENCIA in filas["hmp04_erc_filtro12m"]["avisos"]
         assert c.AVISO_SELECCION_PREVIA.format(n=86) in filas["hmp04_erc_filtro12m"]["avisos"]
         assert c.AVISO_SELECCION_PREVIA.format(n=213) in filas["hmp09_erc_filtro12m_vol10"]["avisos"]
-        assert filas["benchmark_spy_vol10"]["avisos"] == [c.AVISO_SUPERVIVENCIA]
+        # Desde #10862 el benchmark declara que es referencia sin DSR propio.
+        assert filas["benchmark_spy_vol10"]["avisos"] == [
+            c.AVISO_SUPERVIVENCIA,
+            "Benchmark de referencia: sin veredicto DSR propio.",
+        ]
 
 
 class TestTurnoverAnual:
