@@ -24,6 +24,9 @@ EXPECTED_TOOLS = {
     "risk": ("risk_events", "thesis_value_drivers", "portfolio_concentration", "investment_principles_and_lessons"),
     "news": ("news_events",),
     "tax": ("user_position", "irpf_savings_bands", "sale_tax_estimate"),
+    "portfolio": ("portfolio_concentration", "user_position"),
+    "library_rag": ("investment_principles_and_lessons",),
+    "red_team": ("risk_events", "thesis_value_drivers", "valuation_engine"),
 }
 
 
@@ -68,7 +71,7 @@ def db(monkeypatch):
 def test_every_expert_has_versioned_bilingual_prompt():
     for spec in default_experts():
         definition = prompt_registry.PROMPTS[spec.prompt_name]
-        assert definition.version == "expert-team-v1"
+        assert definition.version in {"expert-team-v1", "expert-team-v2"}
         assert definition.text_en and "English" in definition.text_en
         assert "español" in definition.text
 
@@ -168,8 +171,9 @@ def _dummy_tools():
 def test_end_to_end_thesis_run_cites_real_tables_and_isolates_tenants(db):
     team = ExpertTeam(default_experts(), build_tools(db, today=TODAY), _reasoner)
     result = asyncio.run(team.run(RunContext(tenant_id=1, ticker="MSFT", holds_position=True)))
-    assert result.plan == ["fundamental", "valuation", "risk", "news", "tax"]
-    assert {r.expert: r.status for r in result.reports} == dict.fromkeys(result.plan, "ok")
+    assert result.plan == ["fundamental", "valuation", "risk", "news", "portfolio", "library_rag", "red_team", "tax"]
+    # library_rag sin principios sembrados: no_data honesto, no ok fingido.
+    assert {r.expert: r.status for r in result.reports} == {**dict.fromkeys(result.plan, "ok"), "library_rag": "no_data"}
     tables = {s["table"] for s in result.sources}
     assert {"financial_facts", "valuation_engine", "risk_events", "positions", "news_events"} <= tables
     blob = json.dumps(result.to_dict(), ensure_ascii=False)
