@@ -60,7 +60,7 @@ function PaperFeedButton({ t }: { t: TranslateFn }) {
 export function PaperTradingContent({ data, locale = DEFAULT_LOCALE, onClose, closingId = null, closeError = null, scoreStale = false, availability }: {
     data: PaperState; locale?: Locale;
     onClose?: (proposalId: number) => void; closingId?: number | null; closeError?: string | null; scoreStale?: boolean;
-    availability: AiAvailabilityHandle;
+    availability?: AiAvailabilityHandle;
 }) {
     const t = createTranslator(locale);
     const number = numberFor(t, locale);
