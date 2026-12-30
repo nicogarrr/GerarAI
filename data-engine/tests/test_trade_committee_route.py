@@ -153,3 +153,20 @@ def test_facts_survive_a_broken_portfolio_engine(db, monkeypatch):
     row = _row(db)
     facts = committee_facts(db, row)
     assert facts.portfolio_weight_pct is None
+
+
+def test_debate_over_the_budget_is_503(client, db, monkeypatch):
+    """Un debate que se pasa del plazo total responde 503, no deja al cliente colgado."""
+    import asyncio
+
+    row = _row(db)
+
+    async def slow_debate(facts, *, provider=None, db=None, timeout_s=90.0):
+        await asyncio.sleep(1)
+        raise AssertionError("el plazo deberia haber cortado antes")
+
+    monkeypatch.setattr("app.llm.free_interactive.create_free_interactive_provider", lambda: object())
+    monkeypatch.setattr("app.services.trade_committee.debate_trade", slow_debate)
+    monkeypatch.setattr("app.api.routes.paper_trading.DEBATE_BUDGET_S", 0.01)
+    response = client.post(f"/api/paper/proposals/{row.id}/debate")
+    assert response.status_code == 503
