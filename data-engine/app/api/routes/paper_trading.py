@@ -92,6 +92,7 @@ def committee_facts(db: Session, row: PaperTrade) -> "TradeFacts":
     age_h: float | None = None
     if row.mark_at is not None:
         age_h = max(0.0, (datetime.now(UTC) - utc(row.mark_at)).total_seconds() / 3600.0)
+    dca_level, beta = _market_facts(db, row.ticker)
     excerpt = ""
     if row.thesis_version_id is not None:
         from app.models.entities import ThesisVersion
@@ -112,7 +113,44 @@ def committee_facts(db: Session, row: PaperTrade) -> "TradeFacts":
         thesis_excerpt=excerpt,
         quote=Decimal(str(row.mark_price)) if row.mark_price is not None else None,
         quote_age_h=age_h,
+        dca_level=dca_level,
+        beta=beta,
     )
+
+
+def _market_facts(db: Session, ticker: str) -> tuple[float | None, float | None]:
+    """Nivel DCA y beta del valor, si sus motores tienen dato. Sin dato, None.
+
+    Cada lectura va aislada: un motor caído o sin histórico deja el hecho a
+    None y el agente correspondiente se abstiene; nunca tumba el debate.
+    """
+    from datetime import date as _date
+
+    dca_level: float | None = None
+    beta: float | None = None
+    tenant_id = db.info.get("tenant_id")
+    if tenant_id is not None:
+        try:
+            from app.services.dca_level_reader import read_dca_levels
+
+            levels = read_dca_levels(db, tenant_id, [ticker])
+            reading = (levels or {}).get(ticker.upper())
+            if reading is not None:
+                dca_level = float(reading.level)
+        except Exception:  # noqa: BLE001 - sin motor DCA el hecho queda a None
+            dca_level = None
+    try:
+        from app.models.entities import Company
+        from app.services.beta_regression import regression_beta
+
+        company = db.scalar(select(Company).where(Company.ticker == ticker.upper()))
+        if company is not None:
+            beta_result = regression_beta(db, company, _date.today())
+            if beta_result:
+                beta = float(beta_result["beta"])
+    except Exception:  # noqa: BLE001 - sin histórico suficiente el hecho queda a None
+        beta = None
+    return dca_level, beta
 
 
 @router.get("/scoreboard")
