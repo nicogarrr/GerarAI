@@ -36,7 +36,12 @@ export type TradeCommitteeOutcome =
 export async function runTradeCommittee(proposalId: number): Promise<TradeCommitteeOutcome> {
     if (!Number.isSafeInteger(proposalId) || proposalId < 1) return { ok: false, message: 'Propuesta no válida.' };
     try {
-        const committee = await researchRequest<TradeCommitteeResult>(`/api/paper-trading/proposals/${proposalId}/debate`, { method: 'POST' });
+        // El debate encadena 3 lotes de votos + juez con 90 s por fase en el
+        // backend: el plazo global de 15 s del cliente lo cortaría a la mitad.
+        const committee = await researchRequest<TradeCommitteeResult>(
+            `/api/paper-trading/proposals/${proposalId}/debate`,
+            { method: 'POST', timeoutMs: 120_000 },
+        );
         return { ok: true, committee };
     } catch (error) {
         if (isNextRedirectError(error)) throw error;

@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -109,7 +110,10 @@ def committee_facts(db: Session, row: PaperTrade) -> "TradeFacts":
         ticker=row.ticker,
         direction=row.direction,
         horizon=row.horizon,
-        entry=Decimal(str(row.proposed_entry)),
+        # Tras un split, paper_corporate_actions ajusta entry_price, stop y
+        # objetivo pero no proposed_entry: mezclar la entrada original con los
+        # niveles ajustados daría un riesgo falso. entry_price manda si existe.
+        entry=Decimal(str(row.entry_price if row.entry_price is not None else row.proposed_entry)),
         stop=Decimal(str(row.stop)),
         target=Decimal(str(row.target)),
         conviction=Decimal(str(row.conviction)),
@@ -287,9 +291,10 @@ async def debate_proposal(proposal_id: int, db: Session = Depends(get_db)) -> di
     row = db.scalar(select(PaperTrade).where(PaperTrade.id == proposal_id))
     if row is None:
         raise HTTPException(status_code=404, detail=ui_error(404, "proposal_not_found").detail)
-    facts = committee_facts(db, row)
+    # Lecturas sincronas fuera del event loop, como en debate_thesis_endpoint.
+    facts = await run_in_threadpool(committee_facts, db, row)
     # Suelta la transacción de lectura antes de la red (la llamada dura decenas de segundos).
-    db.commit()
+    await run_in_threadpool(db.commit)
     # Consenso: servicio con caché y plazo corto; si falla, el agente se abstiene.
     facts = replace(facts, analyst_gap_pct=await _consensus_gap(row))
     try:

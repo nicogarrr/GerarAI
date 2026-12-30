@@ -33,6 +33,7 @@ from app.llm import LLMRequest, LLMResponse, Message, parse_json_response
 from app.llm.base import LLMProvider
 from app.services.budget import BudgetController, BudgetExceededError
 from app.services.llm_output_guard import complete_guarded
+from app.services.number_format import format_percent_es
 from app.services.prompt_registry import get_prompt
 
 #: Tope de llamadas LLM de un debate completo (20 votantes en 3 lotes + juez).
@@ -196,6 +197,16 @@ def _pct(base: Decimal, other: Decimal) -> float | None:
         return None
 
 
+def _num_es(value: float, digits: int = 2) -> str:
+    """Número con coma decimal («2,50»), como el resto de textos visibles."""
+    return f"{value:.{digits}f}".replace(".", ",")
+
+
+def _pct_es(value: float, digits: int = 1) -> str:
+    """Porcentaje ya calculado en puntos (4.0 -> «4,0 %») con el formateador del repo."""
+    return format_percent_es(value / 100.0, digits) or f"{value:.{digits}f} %"
+
+
 def _round(value: float | None) -> float | None:
     return None if value is None else round(value, 2)
 
@@ -236,23 +247,23 @@ def deterministic_vote(agent: CommitteeAgent, facts: TradeFacts) -> Vote:
         if risk is None:
             verdict = _v("abstencion", "Sin niveles de stop utilizables.")
         elif risk > 8:
-            verdict = _v("contra", f"El stop queda a {risk:.1f} % de la entrada: demasiado castigo por ruido.", 0.6)
+            verdict = _v("contra", f"El stop queda a {_pct_es(risk)} de la entrada: demasiado castigo por ruido.", 0.6)
         elif risk <= 5:
-            verdict = _v("favor", f"El stop queda a {risk:.1f} %: riesgo acotado y medible.", 0.6)
+            verdict = _v("favor", f"El stop queda a {_pct_es(risk)}: riesgo acotado y medible.", 0.6)
         else:
-            verdict = _v("abstencion", f"Stop a {risk:.1f} %: en la banda gris del 5-8 %.", 0.3)
+            verdict = _v("abstencion", f"Stop a {_pct_es(risk)}: en la banda gris del 5-8 %.", 0.3)
     elif agent.name == "asimetria":
         if rr is None:
             verdict = _v("abstencion", "Sin niveles para calcular beneficio/riesgo.")
         elif rr >= 2:
-            verdict = _v("favor", f"Beneficio/riesgo {rr:.2f}: el plan paga el doble de lo que arriesga.", 0.7)
+            verdict = _v("favor", f"Beneficio/riesgo {_num_es(rr)}: el plan paga el doble de lo que arriesga.", 0.7)
         elif rr < 1.5:
-            verdict = _v("contra", f"Beneficio/riesgo {rr:.2f}: no compensa el riesgo asumido.", 0.7)
+            verdict = _v("contra", f"Beneficio/riesgo {_num_es(rr)}: no compensa el riesgo asumido.", 0.7)
         else:
-            verdict = _v("abstencion", f"Beneficio/riesgo {rr:.2f}: justo en el límite.", 0.3)
+            verdict = _v("abstencion", f"Beneficio/riesgo {_num_es(rr)}: justo en el límite.", 0.3)
     elif agent.name == "disciplina":
         if facts.conviction < Decimal("0.4"):
-            verdict = _v("contra", f"Convicción {facts.conviction}: por debajo de 0,40 no se abre nada.", 0.6)
+            verdict = _v("contra", f"Convicción {_num_es(float(facts.conviction))}: por debajo de 0,40 no se abre nada.", 0.6)
         elif facts.conviction >= Decimal("0.6") and rr is not None and rr >= 1.5:
             verdict = _v("favor", "Plan completo y convicción suficiente para ejecutar.", 0.6)
         else:
@@ -268,9 +279,9 @@ def deterministic_vote(agent: CommitteeAgent, facts: TradeFacts) -> Vote:
         if facts.portfolio_weight_pct is None:
             verdict = _v("abstencion", "Sin posición ni peso conocido en cartera.")
         elif facts.portfolio_weight_pct > 20:
-            verdict = _v("contra", f"Ya pesa {facts.portfolio_weight_pct:.1f} %: más concentración no.", 0.7)
+            verdict = _v("contra", f"Ya pesa {_pct_es(facts.portfolio_weight_pct)}: más concentración no.", 0.7)
         else:
-            verdict = _v("favor", f"Peso actual {facts.portfolio_weight_pct:.1f} %: queda sitio.", 0.5)
+            verdict = _v("favor", f"Peso actual {_pct_es(facts.portfolio_weight_pct)}: queda sitio.", 0.5)
     elif agent.name == "momento":
         if facts.dca_level is None:
             verdict = _v("abstencion", "Sin señal de momento/DCA para este valor.")
@@ -299,23 +310,23 @@ def deterministic_vote(agent: CommitteeAgent, facts: TradeFacts) -> Vote:
         if gap is None:
             verdict = _v("abstencion", "Sin precio objetivo de analistas.")
         elif long_side and gap > 10:
-            verdict = _v("favor", f"El consenso ve un {gap:.1f} % de recorrido.", 0.4)
+            verdict = _v("favor", f"El consenso ve un {_pct_es(gap)} de recorrido.", 0.4)
         elif long_side and gap < -10:
-            verdict = _v("contra", f"El consenso ve el precio un {abs(gap):.1f} % por encima de su objetivo.", 0.4)
+            verdict = _v("contra", f"El consenso ve el precio un {_pct_es(abs(gap))} por encima de su objetivo.", 0.4)
         else:
             verdict = _v("abstencion", "Consenso sin recorrido claro.", 0.3)
     elif agent.name == "fiscal":
         if facts.tax_pct is None:
             verdict = _v("abstencion", "Sin estimación fiscal para este movimiento.")
         elif facts.tax_pct > 20:
-            verdict = _v("contra", f"El movimiento cuesta un {facts.tax_pct:.1f} % en impuestos.", 0.5)
+            verdict = _v("contra", f"El movimiento cuesta un {_pct_es(facts.tax_pct)} en impuestos.", 0.5)
         else:
-            verdict = _v("favor", f"Coste fiscal contenido ({facts.tax_pct:.1f} %).", 0.4)
+            verdict = _v("favor", f"Coste fiscal contenido ({_pct_es(facts.tax_pct)}).", 0.4)
     elif agent.name == "dividendos":
         if facts.dividend_yield_pct is None:
             verdict = _v("abstencion", "Sin dividendo declarado.")
         elif facts.dividend_yield_pct >= 2:
-            verdict = _v("favor", f"Renta del {facts.dividend_yield_pct:.1f} % mientras se mantiene.", 0.4)
+            verdict = _v("favor", f"Renta del {_pct_es(facts.dividend_yield_pct)} mientras se mantiene.", 0.4)
         else:
             verdict = _v("abstencion", "Dividendo irrelevante para la decisión.", 0.2)
     elif agent.name == "sector":
@@ -466,6 +477,8 @@ async def _ask_votes(
         "agentes": [{"agente": a.name, "mandato": a.mandate_es} for a in agents],
     }
     budget = BudgetController() if db is not None else None
+    if calls[0] >= LLM_CALLS_PER_DEBATE:
+        raise BudgetExceededError("committee call budget exhausted")
     if budget is not None and not budget.can_spend(db, SPEND_PER_CALL_EUR):
         raise BudgetExceededError("LLM budget exhausted")
     request = LLMRequest(
@@ -474,6 +487,16 @@ async def _ask_votes(
         temperature=0.2,
         max_tokens=900,
     )
+
+    def _before_retry() -> None:
+        # El reintento del control de salida es otra llamada real: si ya no
+        # cabe en el tope del debate o el tenant se quedó sin presupuesto, el
+        # lote degrada en vez de gastar una llamada más.
+        if calls[0] >= LLM_CALLS_PER_DEBATE:
+            raise BudgetExceededError("committee call budget exhausted")
+        if budget is not None and db is not None and not budget.can_spend(db, SPEND_PER_CALL_EUR):
+            raise BudgetExceededError("LLM budget exhausted")
+
 
     def _tally(resp: LLMResponse) -> None:
         calls[0] += 1
@@ -484,7 +507,9 @@ async def _ask_votes(
                           budget.estimate_cost_eur(model, usage.input_tokens, usage.output_tokens),
                           usage.total_tokens)
 
-    guarded = await complete_guarded(provider, request, source="trade_committee.votes", on_response=_tally)
+    guarded = await complete_guarded(
+        provider, request, source="trade_committee.votes", on_response=_tally, before_retry=_before_retry
+    )
     text = (guarded.response.text or "").strip()
     if not text:
         raise ValueError("empty LLM response")
@@ -510,6 +535,8 @@ async def _ask_acta(
         "motivo_del_codigo": reason,
     }
     budget = BudgetController() if db is not None else None
+    if calls[0] >= LLM_CALLS_PER_DEBATE:
+        raise BudgetExceededError("committee call budget exhausted")
     if budget is not None and not budget.can_spend(db, SPEND_PER_CALL_EUR):
         raise BudgetExceededError("LLM budget exhausted")
     request = LLMRequest(
@@ -518,6 +545,16 @@ async def _ask_acta(
         temperature=0.2,
         max_tokens=600,
     )
+
+    def _before_retry() -> None:
+        # El reintento del control de salida es otra llamada real: si ya no
+        # cabe en el tope del debate o el tenant se quedó sin presupuesto, el
+        # lote degrada en vez de gastar una llamada más.
+        if calls[0] >= LLM_CALLS_PER_DEBATE:
+            raise BudgetExceededError("committee call budget exhausted")
+        if budget is not None and db is not None and not budget.can_spend(db, SPEND_PER_CALL_EUR):
+            raise BudgetExceededError("LLM budget exhausted")
+
 
     def _tally(resp: LLMResponse) -> None:
         calls[0] += 1
@@ -528,7 +565,9 @@ async def _ask_acta(
                           budget.estimate_cost_eur(model, usage.input_tokens, usage.output_tokens),
                           usage.total_tokens)
 
-    guarded = await complete_guarded(provider, request, source="trade_committee.acta", on_response=_tally)
+    guarded = await complete_guarded(
+        provider, request, source="trade_committee.acta", on_response=_tally, before_retry=_before_retry
+    )
     text = (guarded.response.text or "").strip()
     if not text:
         raise ValueError("empty LLM response")
