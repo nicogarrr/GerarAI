@@ -67,7 +67,7 @@ export function PaperProposalCard({ trade, locale = DEFAULT_LOCALE, onClose, clo
     onClose?: (proposalId: number) => void;
     closing?: boolean; closeDisabled?: boolean;
     /** Disponibilidad del modelo de la lista (un sondeo, no uno por tarjeta). */
-    availability: AiAvailabilityHandle;
+    availability?: AiAvailabilityHandle;
 }) {
     const { t, number, date, conviction } = formatters(locale);
     const direction = t(trade.direction === 'long' ? 'propicks.paper.long' : trade.direction === 'short' ? 'propicks.paper.short' : 'propicks.paper.noDirection');
