@@ -8,7 +8,7 @@ import { InfoTip } from '@/components/ui/info-tip';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { isNextRedirectError } from '@/lib/types/errors';
 import { PaperProposalCard } from './PaperProposalCard';
-import type { AiAvailabilityBlocks } from '@/components/ai/AiAvailabilityNotice';
+import { useAiAvailability, type AiAvailabilityHandle } from '@/components/ai/AiAvailabilityNotice';
 import { PaperCalibrationView } from './PaperCalibrationView';
 import { closePaperProposal, feedPaperProposalsNow, getCompanyPaperTrades, getPaperTrading, type PaperState } from '@/lib/actions/paper-trading.actions';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
@@ -57,10 +57,10 @@ function PaperFeedButton({ t }: { t: TranslateFn }) {
     );
 }
 
-export function PaperTradingContent({ data, locale = DEFAULT_LOCALE, onClose, closingId = null, closeError = null, scoreStale = false, availabilityBlocks }: {
+export function PaperTradingContent({ data, locale = DEFAULT_LOCALE, onClose, closingId = null, closeError = null, scoreStale = false, availability }: {
     data: PaperState; locale?: Locale;
     onClose?: (proposalId: number) => void; closingId?: number | null; closeError?: string | null; scoreStale?: boolean;
-    availabilityBlocks?: AiAvailabilityBlocks;
+    availability: AiAvailabilityHandle;
 }) {
     const t = createTranslator(locale);
     const number = numberFor(t, locale);
@@ -107,14 +107,12 @@ export function PaperTradingContent({ data, locale = DEFAULT_LOCALE, onClose, cl
                 <PaperFeedButton t={t} />
             </div>
         )}
-        {data.trades.map(trade => <PaperProposalCard key={trade.id} trade={trade} locale={locale} onClose={onClose} closing={closingId === trade.id} closeDisabled={closingId !== null} availabilityBlocks={availabilityBlocks} />)}
+        {data.trades.map(trade => <PaperProposalCard key={trade.id} trade={trade} locale={locale} onClose={onClose} closing={closingId === trade.id} closeDisabled={closingId !== null} availability={availability} />)}
         <details className="text-xs text-gray-400"><summary className="min-h-11 cursor-pointer py-2 sm:min-h-10">{t('propicks.paper.basisTitle')}</summary><p className="mt-2">{t('propicks.paper.basisText')}</p></details>
     </section>;
 }
 
 export default function PaperTradingView({ locale = DEFAULT_LOCALE }: { locale?: Locale }) {
-    // Un mapa por vista: todas las tarjetas comparten el mismo sondeo de disponibilidad.
-    const [availabilityBlocks] = useState<AiAvailabilityBlocks>(() => new Map());
     const values = useSearchParams()?.getAll('ticker') ?? [];
     if (!values.length) return <PaperBook locale={locale} />;
 
@@ -143,6 +141,8 @@ export default function PaperTradingView({ locale = DEFAULT_LOCALE }: { locale?:
 
 function PaperBook({ locale, ticker }: { locale: Locale; ticker?: string }) {
     const t = createTranslator(locale);
+    // Un solo sondeo de disponibilidad para toda la lista: cada tarjeta usa este handle.
+    const debateAvailability = useAiAvailability('debate');
     const [data, setData] = useState<PaperState | null>(null);
     const [closingId, setClosingId] = useState<number | null>(null);
     const [closeError, setCloseError] = useState<string | null>(null);
@@ -243,11 +243,11 @@ function PaperBook({ locale, ticker }: { locale: Locale; ticker?: string }) {
         // Detalle de solo lectura: sin calibración del libro global ni acciones
         // para generar propuestas o cerrar operaciones desde la ficha.
         return data.trades.length
-            ? <>{data.trades.map((trade) => <PaperProposalCard key={trade.id} trade={trade} locale={locale} availabilityBlocks={availabilityBlocks} />)}</>
+            ? <>{data.trades.map((trade) => <PaperProposalCard key={trade.id} trade={trade} locale={locale} availability={debateAvailability} />)}</>
             : <p role="status" className="text-sm text-gray-400">{t('propicks.paper.companyEmpty', { ticker })}</p>;
     }
     return <>
-        <PaperTradingContent data={data} locale={locale} onClose={(id) => { if (!closeLock.current) setConfirmId(id); }} closingId={closingId} closeError={closeError} scoreStale={scoreStale} availabilityBlocks={availabilityBlocks} />
+        <PaperTradingContent data={data} locale={locale} onClose={(id) => { if (!closeLock.current) setConfirmId(id); }} closingId={closingId} closeError={closeError} scoreStale={scoreStale} availability={debateAvailability} />
         {selected ? <ConfirmDialog open onOpenChange={(open) => { if (!open) setConfirmId(null); }}
             title={t('propicks.paper.closeConfirmTitle', { ticker: selected.ticker })}
             description={t('propicks.paper.closeConfirmBody')}

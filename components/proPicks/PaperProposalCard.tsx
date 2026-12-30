@@ -5,7 +5,7 @@ import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { createTranslator, type TranslateFn } from '@/lib/i18n/translate';
 import TradeCommitteePanel from '@/components/proPicks/TradeCommitteePanel';
-import type { AiAvailabilityBlocks } from '@/components/ai/AiAvailabilityNotice';
+import type { AiAvailabilityHandle } from '@/components/ai/AiAvailabilityNotice';
 
 const stateLabel: Record<string, TranslationKey> = { pending: 'propicks.paper.stPending', open: 'propicks.paper.stOpen', closed: 'propicks.paper.stClosed' };
 const closeLabel: Record<string, TranslationKey> = { stop: 'propicks.paper.closeStop', target: 'propicks.paper.closeTarget', horizon: 'propicks.paper.closeHorizon', manual: 'propicks.paper.closeManual' };
@@ -61,13 +61,13 @@ export function PaperThesisLine({ trade, locale = DEFAULT_LOCALE }: { trade: Pap
     </p>;
 }
 
-export function PaperProposalCard({ trade, locale = DEFAULT_LOCALE, onClose, closing = false, closeDisabled = false, availabilityBlocks }: {
+export function PaperProposalCard({ trade, locale = DEFAULT_LOCALE, onClose, closing = false, closeDisabled = false, availability }: {
     trade: PaperTradeView; locale?: Locale;
     /** Cierre manual (solo lo pasa la vista de paper trading; la ficha no lo ofrece). */
     onClose?: (proposalId: number) => void;
     closing?: boolean; closeDisabled?: boolean;
-    /** Disponibilidad del modelo compartida por toda la lista (un sondeo, no uno por tarjeta). */
-    availabilityBlocks?: AiAvailabilityBlocks;
+    /** Disponibilidad del modelo de la lista (un sondeo, no uno por tarjeta). */
+    availability: AiAvailabilityHandle;
 }) {
     const { t, number, date, conviction } = formatters(locale);
     const direction = t(trade.direction === 'long' ? 'propicks.paper.long' : trade.direction === 'short' ? 'propicks.paper.short' : 'propicks.paper.noDirection');
@@ -125,6 +125,6 @@ export function PaperProposalCard({ trade, locale = DEFAULT_LOCALE, onClose, clo
                 </div>
             ) : null}
         </section>
-        <TradeCommitteePanel proposalId={trade.id} availabilityBlocks={availabilityBlocks} />
+        <TradeCommitteePanel proposalId={trade.id} availability={availability} />
     </article>;
 }

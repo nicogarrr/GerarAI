@@ -1,5 +1,5 @@
 'use client';
-import { AiAvailabilityNotice, useAiAvailability, type AiAvailabilityBlocks } from '@/components/ai/AiAvailabilityNotice';
+import { AiAvailabilityNotice, type AiAvailabilityHandle } from '@/components/ai/AiAvailabilityNotice';
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Users } from 'lucide-react';
@@ -26,13 +26,12 @@ const stanceKey = {
  * Comité de 21 agentes sobre una propuesta simulada: 20 votos y el acta del
  * juez. La decisión la fija el recuento del servidor; aquí solo se pinta.
  */
-export default function TradeCommitteePanel({ proposalId, availabilityBlocks }: { proposalId: number; availabilityBlocks?: AiAvailabilityBlocks }) {
-    return <CommitteeForProposal key={proposalId} proposalId={proposalId} availabilityBlocks={availabilityBlocks} />;
+export default function TradeCommitteePanel({ proposalId, availability }: { proposalId: number; availability: AiAvailabilityHandle }) {
+    return <CommitteeForProposal key={proposalId} proposalId={proposalId} availability={availability} />;
 }
 
-function CommitteeForProposal({ proposalId, availabilityBlocks }: { proposalId: number; availabilityBlocks?: AiAvailabilityBlocks }) {
-    // Un solo sondeo por lista: la tarjeta no pregunta por su cuenta.
-    const availability = useAiAvailability('debate', availabilityBlocks);
+function CommitteeForProposal({ proposalId, availability }: { proposalId: number; availability: AiAvailabilityHandle }) {
+    // El sondeo es uno por lista y vive en la vista; la tarjeta solo lo usa.
     const t = useT();
     const [committee, setCommittee] = useState<TradeCommitteeResult | null>(null);
     const [running, setRunning] = useState(false);

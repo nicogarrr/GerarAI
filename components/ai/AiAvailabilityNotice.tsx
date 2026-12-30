@@ -9,6 +9,9 @@ import type { TranslateFn } from '@/lib/i18n/translate';
 
 export type AiAvailabilityBlocks = Map<AiFeature, AiAvailability>;
 
+/** Lo que devuelve el hook: una sola instancia por lista, repartida hacia abajo. */
+export type AiAvailabilityHandle = ReturnType<typeof useAiAvailability>;
+
 type AvailabilityCheck =
     | { kind: 'known'; status: AiAvailability }
     | { kind: 'unreachable'; lastBlock: AiAvailability | null }
