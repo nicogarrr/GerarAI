@@ -8,7 +8,7 @@ import { InfoTip } from '@/components/ui/info-tip';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { isNextRedirectError } from '@/lib/types/errors';
 import { PaperProposalCard } from './PaperProposalCard';
-import { useAiAvailability, type AiAvailabilityHandle } from '@/components/ai/AiAvailabilityNotice';
+import { AiAvailabilityNotice, useAiAvailability, type AiAvailabilityHandle } from '@/components/ai/AiAvailabilityNotice';
 import { PaperCalibrationView } from './PaperCalibrationView';
 import { closePaperProposal, feedPaperProposalsNow, getCompanyPaperTrades, getPaperTrading, type PaperState } from '@/lib/actions/paper-trading.actions';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
@@ -77,6 +77,7 @@ export function PaperTradingContent({ data, locale = DEFAULT_LOCALE, onClose, cl
                 {t('propicks.paper.demoLink')}
             </Link>
         </div>
+        {availability ? <AiAvailabilityNotice availability={availability} /> : null}
         {closeError ? (
             <p role="alert" className="text-sm text-red-300">{closeError}</p>
         ) : null}
@@ -243,7 +244,7 @@ function PaperBook({ locale, ticker }: { locale: Locale; ticker?: string }) {
         // Detalle de solo lectura: sin calibración del libro global ni acciones
         // para generar propuestas o cerrar operaciones desde la ficha.
         return data.trades.length
-            ? <>{data.trades.map((trade) => <PaperProposalCard key={trade.id} trade={trade} locale={locale} availability={debateAvailability} />)}</>
+            ? <><AiAvailabilityNotice availability={debateAvailability} />{data.trades.map((trade) => <PaperProposalCard key={trade.id} trade={trade} locale={locale} availability={debateAvailability} />)}</>
             : <p role="status" className="text-sm text-gray-400">{t('propicks.paper.companyEmpty', { ticker })}</p>;
     }
     return <>
