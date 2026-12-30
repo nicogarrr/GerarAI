@@ -1,5 +1,5 @@
 'use client';
-import { AiAvailabilityNotice, type AiAvailabilityHandle } from '@/components/ai/AiAvailabilityNotice';
+import { AiAvailabilityNotice, useAiAvailability, type AiAvailabilityHandle } from '@/components/ai/AiAvailabilityNotice';
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Users } from 'lucide-react';
@@ -26,7 +26,16 @@ const stanceKey = {
  * Comité de 21 agentes sobre una propuesta simulada: 20 votos y el acta del
  * juez. La decisión la fija el recuento del servidor; aquí solo se pinta.
  */
-export default function TradeCommitteePanel({ proposalId, availability }: { proposalId: number; availability: AiAvailabilityHandle }) {
+export default function TradeCommitteePanel({ proposalId, availability }: { proposalId: number; availability?: AiAvailabilityHandle }) {
+    // Con handle de la lista (uso normal) no se sondea otra vez; sin él (una
+    // tarjeta suelta, o un test que la pinta sola) sondea por su cuenta.
+    if (!availability) return <SelfProbingCommittee proposalId={proposalId} />;
+    return <CommitteeForProposal key={proposalId} proposalId={proposalId} availability={availability} />;
+}
+
+/** Respaldo sin handle: un sondeo propio, aislado en su componente (nada de hooks condicionales). */
+function SelfProbingCommittee({ proposalId }: { proposalId: number }) {
+    const availability = useAiAvailability('debate');
     return <CommitteeForProposal key={proposalId} proposalId={proposalId} availability={availability} />;
 }
 
