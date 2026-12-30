@@ -1,3 +1,5 @@
+import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING
@@ -121,6 +123,28 @@ def committee_facts(db: Session, row: PaperTrade) -> "TradeFacts":
         news_materiality=db_facts["news_materiality"],
         tax_pct=db_facts["tax_pct"],
     )
+
+
+async def _consensus_gap(row: PaperTrade) -> float | None:
+    """Potencial (%) hasta el precio objetivo medio del consenso, o ``None``.
+
+    Usa ``AnalystTargetsService`` (caché en memoria y Redis, plazo propio) con
+    un tope de 2,5 s: el debate no espera a Yahoo. Sin consenso, sin precio de
+    referencia o con divisa distinta a la de la propuesta, no hay dato.
+    """
+    try:
+        from app.services.analyst_targets_service import AnalystTargetsService
+
+        targets = await asyncio.wait_for(AnalystTargetsService().get(row.ticker), timeout=2.5)
+        mean = targets.consensus.mean if targets.consensus is not None else None
+        reference = targets.reference_price
+        if mean is None or not reference or reference <= 0:
+            return None
+        if row.currency and targets.currency and targets.currency.upper() != row.currency.upper():
+            return None
+        return round((mean / reference - 1) * 100, 2)
+    except Exception:  # noqa: BLE001 - sin consenso el hecho queda a None
+        return None
 
 
 def _dca_and_beta(db: Session, ticker: str) -> tuple[float | None, float | None]:
@@ -266,6 +290,8 @@ async def debate_proposal(proposal_id: int, db: Session = Depends(get_db)) -> di
     facts = committee_facts(db, row)
     # Suelta la transacción de lectura antes de la red (la llamada dura decenas de segundos).
     db.commit()
+    # Consenso: servicio con caché y plazo corto; si falla, el agente se abstiene.
+    facts = replace(facts, analyst_gap_pct=await _consensus_gap(row))
     try:
         provider = create_free_interactive_provider()
     except FreeLLMUnavailable as exc:
