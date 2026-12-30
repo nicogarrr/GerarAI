@@ -1,5 +1,5 @@
 'use client';
-import { AiAvailabilityNotice, useAiAvailability, type AiAvailabilityHandle } from '@/components/ai/AiAvailabilityNotice';
+import { useAiAvailability, type AiAvailabilityHandle } from '@/components/ai/AiAvailabilityNotice';
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Users } from 'lucide-react';
@@ -85,7 +85,6 @@ function CommitteeForProposal({ proposalId, availability }: { proposalId: number
                 </Button>
                 <span className="text-xs text-gray-400">{t('propicks.paper.committee.intro')}</span>
             </div>
-            <AiAvailabilityNotice availability={availability} />
             {error ? (
                 <p className="rounded-lg border border-red-900/50 bg-red-950/20 p-3 text-sm text-red-200" role="alert">
                     {t('propicks.paper.committee.failed', { error })}
