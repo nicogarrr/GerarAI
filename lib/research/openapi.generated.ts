@@ -6352,6 +6352,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/paper-trading/proposals/{proposal_id}/debate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Debate Proposal
+         * @description Comité de 21 agentes sobre una propuesta: ¿se toma o no la operación?
+         *
+         *     Solo lee: no ejecuta nada, no cambia la propuesta y no persiste el acta.
+         *     Los hechos salen de la fila y de la tesis anclada; lo que no hay se queda a
+         *     None y el agente correspondiente se abstiene en vez de inventarlo.
+         */
+        post: operations["debate_proposal_api_paper_trading_proposals__proposal_id__debate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/paper-trading/refresh": {
         parameters: {
             query?: never;
@@ -39841,6 +39865,52 @@ export interface operations {
         };
     };
     close_api_paper_trading_proposals__proposal_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                proposal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    debate_proposal_api_paper_trading_proposals__proposal_id__debate_post: {
         parameters: {
             query?: never;
             header?: {
