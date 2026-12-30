@@ -1,10 +1,10 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -92,7 +92,8 @@ def committee_facts(db: Session, row: PaperTrade) -> "TradeFacts":
     age_h: float | None = None
     if row.mark_at is not None:
         age_h = max(0.0, (datetime.now(UTC) - utc(row.mark_at)).total_seconds() / 3600.0)
-    dca_level, beta = _market_facts(db, row.ticker)
+    db_facts = _market_facts(db, row)
+    dca_level, beta = _dca_and_beta(db, row.ticker)
     excerpt = ""
     if row.thesis_version_id is not None:
         from app.models.entities import ThesisVersion
@@ -115,15 +116,15 @@ def committee_facts(db: Session, row: PaperTrade) -> "TradeFacts":
         quote_age_h=age_h,
         dca_level=dca_level,
         beta=beta,
+        portfolio_weight_pct=db_facts["portfolio_weight_pct"],
+        dividend_yield_pct=db_facts["dividend_yield_pct"],
+        news_materiality=db_facts["news_materiality"],
+        tax_pct=db_facts["tax_pct"],
     )
 
 
-def _market_facts(db: Session, ticker: str) -> tuple[float | None, float | None]:
-    """Nivel DCA y beta del valor, si sus motores tienen dato. Sin dato, None.
-
-    Cada lectura va aislada: un motor caído o sin histórico deja el hecho a
-    None y el agente correspondiente se abstiene; nunca tumba el debate.
-    """
+def _dca_and_beta(db: Session, ticker: str) -> tuple[float | None, float | None]:
+    """Nivel DCA y beta 252d del valor, si sus motores tienen dato. Sin dato, None."""
     from datetime import date as _date
 
     dca_level: float | None = None
@@ -151,6 +152,78 @@ def _market_facts(db: Session, ticker: str) -> tuple[float | None, float | None]
     except Exception:  # noqa: BLE001 - sin histórico suficiente el hecho queda a None
         beta = None
     return dca_level, beta
+
+
+def _market_facts(db: Session, row: PaperTrade) -> dict[str, float | int | None]:
+    """Hechos que la app ya tiene en sus tablas: cartera, dividendos, noticias y fiscal.
+
+    Cada lectura va aislada y sin red: un motor caído, una tabla vacía o una
+    divisa mezclada deja el hecho a ``None`` y el agente correspondiente se
+    abstiene. Nunca se rellena un dato a ojo.
+    """
+    facts: dict[str, float | int | None] = {
+        "portfolio_weight_pct": None,
+        "dividend_yield_pct": None,
+        "news_materiality": None,
+        "tax_pct": None,
+    }
+    from app.models.entities import Company, DividendRecord, NewsEvent, Position
+
+    company = db.scalar(select(Company).where(Company.ticker == row.ticker.upper()))
+    if company is None:
+        return facts
+
+    # Cartera: mismo peso que el donut de Cartera (base bruta, signo conservado).
+    try:
+        from app.services.position_value import gross_weight_pct, position_base_value
+
+        positions = list(db.scalars(select(Position)).all())
+        values = [position_base_value(position) for position in positions]
+        own = next((value for position, value in zip(positions, values) if position.company_id == company.id), None)
+        facts["portfolio_weight_pct"] = gross_weight_pct(own, values)
+    except Exception:  # noqa: BLE001 - sin cartera legible el peso queda a None
+        facts["portfolio_weight_pct"] = None
+
+    # Dividendos: TTM declarado sobre el último precio, solo en la misma divisa.
+    try:
+        cutoff = datetime.now(UTC).date() - timedelta(days=365)
+        records = list(db.scalars(select(DividendRecord).where(
+            DividendRecord.company_id == company.id,
+            DividendRecord.ex_date > cutoff,
+        )).all())
+        price = row.mark_price
+        currencies = {record.currency for record in records}
+        if records and price and len(currencies) == 1 and row.currency in (None, next(iter(currencies))):
+            total = sum((Decimal(str(record.amount)) for record in records), Decimal(0))
+            facts["dividend_yield_pct"] = float(total / Decimal(str(price)) * 100)
+    except Exception:  # noqa: BLE001 - sin dividendos legibles el yield queda a None
+        facts["dividend_yield_pct"] = None
+
+    # Noticias: materialidad máxima de los últimos 10 días (0 = ninguna material).
+    try:
+        since = datetime.now(UTC) - timedelta(days=10)
+        score = db.scalar(select(func.max(NewsEvent.materiality_score)).where(
+            NewsEvent.company_id == company.id,
+            NewsEvent.date >= since,
+        ))
+        facts["news_materiality"] = int(score) if score is not None else None
+    except Exception:  # noqa: BLE001 - sin noticias legibles el hecho queda a None
+        facts["news_materiality"] = None
+
+    # Fiscal: tipo efectivo del IRPF del ahorro si vendieras hoy (cálculo del código).
+    try:
+        from app.services.tax_irpf_filing import calculate_savings_tax
+
+        position = db.scalar(select(Position).where(Position.company_id == company.id))
+        gain = getattr(position, "unrealized_pnl_base", None) if position is not None else None
+        if gain is not None and Decimal(str(gain)) > 0:
+            gain_d = Decimal(str(gain))
+            tax = calculate_savings_tax(gain_d, datetime.now(UTC).year)
+            facts["tax_pct"] = float(tax / gain_d * 100)
+    except Exception:  # noqa: BLE001 - sin posición o sin tramos el hecho queda a None
+        facts["tax_pct"] = None
+
+    return facts
 
 
 @router.get("/scoreboard")
