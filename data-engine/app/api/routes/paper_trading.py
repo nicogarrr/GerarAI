@@ -33,6 +33,9 @@ from app.services.paper_trading_service import (
 if TYPE_CHECKING:  # solo para anotar; el import real va dentro de la funcion
     from app.services.trade_committee import TradeFacts
 
+#: Plazo total del debate del comite; el cliente espera 120 s.
+DEBATE_BUDGET_S = 90.0
+
 router = APIRouter()
 
 
@@ -137,9 +140,10 @@ async def _consensus_gap(row: PaperTrade) -> float | None:
     referencia o con divisa distinta a la de la propuesta, no hay dato.
     """
     try:
-        from app.services.analyst_targets_service import AnalystTargetsService
+        from app.services.analyst_targets_service import analyst_targets_service
 
-        targets = await asyncio.wait_for(AnalystTargetsService().get(row.ticker), timeout=2.5)
+        # Singleton del modulo: su cache en memoria solo sirve si se reutiliza.
+        targets = await asyncio.wait_for(analyst_targets_service.get(row.ticker), timeout=2.5)
         mean = targets.consensus.mean if targets.consensus is not None else None
         reference = targets.reference_price
         if mean is None or not reference or reference <= 0:
@@ -301,7 +305,13 @@ async def debate_proposal(proposal_id: int, db: Session = Depends(get_db)) -> di
         provider = create_free_interactive_provider()
     except FreeLLMUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
-    result = await debate_trade(facts, provider=provider, db=db, timeout_s=90)
+    # Un solo plazo para todo el debate (3 lotes + juez), por debajo de los
+    # 120 s que espera el cliente: si se pasa, se responde 503 en vez de dejar
+    # al usuario esperando una respuesta que ya no va a llegar.
+    try:
+        result = await asyncio.wait_for(debate_trade(facts, provider=provider, db=db, timeout_s=DEBATE_BUDGET_S), timeout=DEBATE_BUDGET_S)
+    except TimeoutError:
+        raise ui_error(503, "debate_timeout") from None
     return {**result, "proposal_id": row.id}
 
 
