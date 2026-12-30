@@ -1,4 +1,6 @@
 from datetime import UTC, datetime
+from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
@@ -22,7 +24,11 @@ from app.services.paper_trading_service import (
     refresh_trades,
     scoreboard,
     trade_out,
+    utc,
 )
+
+if TYPE_CHECKING:  # solo para anotar; el import real va dentro de la funcion
+    from app.services.trade_committee import TradeFacts
 
 router = APIRouter()
 
@@ -78,6 +84,37 @@ def proposals(
     return [{**trade_out(row), "thesis_anchor": anchors.get(row.thesis_version_id)} for row in rows]
 
 
+def committee_facts(db: Session, row: PaperTrade) -> "TradeFacts":
+    """Hechos del comité desde la fila y su tesis anclada. Nada se supone."""
+    from app.services.paper_thesis_anchor import prompt_context
+    from app.services.trade_committee import TradeFacts
+
+    age_h: float | None = None
+    if row.mark_at is not None:
+        age_h = max(0.0, (datetime.now(UTC) - utc(row.mark_at)).total_seconds() / 3600.0)
+    excerpt = ""
+    if row.thesis_version_id is not None:
+        from app.models.entities import ThesisVersion
+
+        thesis = db.scalar(select(ThesisVersion).where(ThesisVersion.id == row.thesis_version_id))
+        if thesis is not None:
+            context = prompt_context(db, thesis)
+            if context.get("publicable"):
+                excerpt = str(context.get("resumen") or "")
+    return TradeFacts(
+        ticker=row.ticker,
+        direction=row.direction,
+        horizon=row.horizon,
+        entry=Decimal(str(row.proposed_entry)),
+        stop=Decimal(str(row.stop)),
+        target=Decimal(str(row.target)),
+        conviction=Decimal(str(row.conviction)),
+        thesis_excerpt=excerpt,
+        quote=Decimal(str(row.mark_price)) if row.mark_price is not None else None,
+        quote_age_h=age_h,
+    )
+
+
 @router.get("/scoreboard")
 def score(db: Session = Depends(get_db)) -> dict:
     rows = list(db.scalars(select(PaperTrade)).all())
@@ -99,6 +136,31 @@ def feed(db: Session = Depends(get_db)) -> dict:
 
     message = propose_paper_trades.send(db.info.get("tenant_id"), db.info.get("user_id"))
     return {"status": "queued", "message_id": str(message.message_id)}
+
+
+@router.post("/proposals/{proposal_id}/debate")
+async def debate_proposal(proposal_id: int, db: Session = Depends(get_db)) -> dict:
+    """Comité de 21 agentes sobre una propuesta: ¿se toma o no la operación?
+
+    Solo lee: no ejecuta nada, no cambia la propuesta y no persiste el acta.
+    Los hechos salen de la fila y de la tesis anclada; lo que no hay se queda a
+    None y el agente correspondiente se abstiene en vez de inventarlo.
+    """
+    from app.llm.free_interactive import FreeLLMUnavailable, create_free_interactive_provider
+    from app.services.trade_committee import debate_trade
+
+    row = db.scalar(select(PaperTrade).where(PaperTrade.id == proposal_id))
+    if row is None:
+        raise HTTPException(status_code=404, detail=ui_error(404, "proposal_not_found").detail)
+    facts = committee_facts(db, row)
+    # Suelta la transacción de lectura antes de la red (la llamada dura decenas de segundos).
+    db.commit()
+    try:
+        provider = create_free_interactive_provider()
+    except FreeLLMUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    result = await debate_trade(facts, provider=provider, db=db, timeout_s=90)
+    return {**result, "proposal_id": row.id}
 
 
 @router.post("/proposals/{proposal_id}/close")
