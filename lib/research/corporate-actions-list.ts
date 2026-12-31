@@ -53,10 +53,12 @@ function rank(record: CorporateActionLike): number {
  * duplicado posterior está aplicado (o en cartera) y el primero no,
  * se queda ese en la posición del primero.
  */
-export function dedupeCorporateActions<T extends CorporateActionLike>(records: readonly T[]): T[] {
+export function dedupeCorporateActions<T extends CorporateActionLike>(records: readonly T[], ticker?: string | null): T[] {
     const out: T[] = [];
     const indexByKey = new Map<string, number>();
     for (const record of records) {
+        // El ticker explícito va primero: la clave de evento unifica alias de mercado.
+        if (ticker && String(record.ticker ?? '').toUpperCase() !== ticker) continue;
         const key = eventKey(record);
         if (key === null) {
             out.push(record);
